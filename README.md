@@ -1,11 +1,24 @@
 # Keyden Documentation
 
-Official Mintlify documentation for **Keyden** — Action-Bound Credential Firewall for workloads and autonomous AI agents.
+Public Mintlify v2 documentation for **Keyden** — the action-bound credential firewall for workloads and autonomous AI agents.
 
-> **Note**: This repository is an automated mirror of `docs/` and `docs.json` from `keyfort/keyden`. Documentation changes are authored alongside code in `keyfort/keyden` and synced automatically on merge to `main`.
-
-## Preview locally
+## Local Preview
 
 ```bash
-npx mint dev
+npx mint@latest dev
 ```
+
+Open `http://localhost:3000` to preview changes live.
+
+## Validation
+
+Every pull request automatically runs:
+
+```bash
+npx mint@latest validate
+```
+
+## Structure
+
+- `docs.json` — Mintlify v2 (`aspen`) configuration, Docket 02 palette, navigation, and footer
+- `docs/` — Public `.mdx` guides, API reference, CLI/SDK docs, `style.css`, and vector brand assets
