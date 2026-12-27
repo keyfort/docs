@@ -54,7 +54,7 @@ curl -s -X POST https://keyden.internal:8400/admin/v1/explain \
 
 | Endpoint | Description |
 | --- | --- |
-| `GET /admin/v1/audit` | Audit events, newest first (`?event=`, `?principal_id=`, `?decision=`, `?session_id=`, `?secret_ref=`, `?since=1h`, `?limit=100`, `?starting_after=`). |
+| `GET /admin/v1/audit` | Audit events, newest first (`?event=`, `?principal_id=`, `?decision=`, `?session_id=`, `?secret_ref=`, `?outcome=`, `?since=1h`, `?limit=100`, `?starting_after=`). |
 | `GET /admin/v1/audit/verify` | Walks the on-disk JSONL audit chain and verifies every SHA-256 link. |
 | `GET /admin/v1/agents` | Lists principals observed in the audit log with first/last seen timestamps and request counts. |
 

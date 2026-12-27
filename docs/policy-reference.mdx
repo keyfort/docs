@@ -1,12 +1,12 @@
 ---
 title: "Policy Reference"
-description: "Every field of a policy file, how rules are matched, and what the linter rejects."
+description: "Every field of a policy file, how rules are matched, and which mistakes are refused."
 icon: "file-code"
 ---
 
 To learn how to write rules, start with [Writing policies](/docs/policies).
 
-Local policies are in `~/.keyden/policies`. On a server, set `KEYDEN_POLICY_DIR` and keep the files in git. Every `*.yaml` and `*.yml` file below that folder is loaded, so do not keep other YAML files there.
+Local policies are in `~/.keyden/policies`. On a server, set `KEYDEN_POLICY_DIR` and keep the files in git. Every `*.yaml` and `*.yml` file below that folder is loaded, so do not keep other YAML files there. Links to other folders are not followed. If a file or folder cannot be read, no policy is loaded.
 
 ## Order
 
@@ -66,12 +66,12 @@ egress:
 | Field | Meaning |
 | --- | --- |
 | `access.secrets` | Patterns for secret names, without a version |
-| `access.operations` | `read`, `list`, `write`, `rotate`, or `*`. Calling a service is `read` |
+| `access.operations` | `read`, `list`, or `*`. Calling a service is `read` |
 | `access.delivery` | `proxy` to call a service, `inject` to hand out the secret, or `any` |
 | `access.upstreams` | Hosts that a call may go to, as `host` or `host:port` patterns. Empty means any |
 | `access.actions` | `"METHOD host/path"`, or `"MCP host/tool"`. Empty means any. A rule with actions never matches `/v1/inject` or `/v1/list` |
-| `access.action_quotas` | The most calls per caller for a pattern, such as `"5/hour"`. Counts are in memory, and a restart resets them |
-| `egress.allow` | Next to `rules`. Limits every call to these hosts, whichever rule allowed it |
+| `access.action_quotas` | The most calls per caller for a pattern, such as `"5/hour"`. The most specific pattern counts. Counts are in memory, and a restart resets them |
+| `egress.allow` | Next to `rules`. Limits every call to these hosts, whichever rule allowed it. The lists of all files are combined |
 
 ### Approvals
 
@@ -95,16 +95,16 @@ egress:
 
 A dot reaches into nested fields, such as `metadata.order`. For MCP tools, start with `args`, such as `args.amount`.
 
-## What the linter rejects
+## Mistakes are refused
 
-`keyden policy lint` and the broker refuse a policy that they could not enforce as written:
+The broker does not load a policy that it could not enforce as written. It does not start with one, and a reload or a save that contains one leaves the running policy as it is. `keyden policy lint` makes the same checks:
 
+- a field that does not exist, such as `action` instead of `actions`
+- two rules with the same name in one file
 - a `policyVersion` other than `1`
 - `require_approval` without `approvers`, or with fewer of them than `min_approvals`
-- `approval_binding` on a rule that needs no approval
-- `exact_request` on a rule that cannot call a service
-- a malformed range, time, duration, action, or quota
+- `approval_binding` on a rule that needs no approval, or `exact_request` on a rule that cannot call a service
+- a malformed range, time, duration, action, quota, or body test
+- `principals`, `imports`, or `globals`, which are not supported
 
-<Warning>
-  The linter does not report a misspelled field name. `action` instead of `actions` is ignored, and the rule then covers every action. After a change, use `keyden policy test` with a call that should be refused.
-</Warning>
+The linter cannot know what you meant. After a change, use `keyden policy test` with a call that should be refused.

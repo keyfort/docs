@@ -4,24 +4,60 @@ description: "Install Keyden on macOS or Linux, upgrade it, and remove it."
 icon: "download"
 ---
 
-Keyden is two programs: `keyden`, the command you use, and `keyden-server`, the broker it starts. They run on macOS and Linux. On Windows, use WSL 2.
+Keyden is two programs: `keyden`, the command you use, and `keyden-server`, the broker it starts.
 
 ## Install
 
-You need a stable [Rust toolchain](https://rustup.rs). Linux also needs a C compiler.
+```bash
+curl -fsSL https://keyden.io/install.sh | sh
+```
 
-<CodeGroup>
-  ```bash macOS
-  cargo install --locked --git https://github.com/keyfort/keyden keyden-cli keyden-server
-  ```
+The script downloads the latest [release](https://github.com/keyfort/keyden/releases), checks it against the release's checksums, and installs both programs. If their folder is not on your `PATH`, it prints the line to add.
 
-  ```bash Debian and Ubuntu
-  sudo apt-get install -y build-essential bubblewrap
-  cargo install --locked --git https://github.com/keyfort/keyden keyden-cli keyden-server
-  ```
-</CodeGroup>
+| System | Supported |
+| --- | --- |
+| macOS | Apple silicon. On an Intel Mac, [build from source](#build-from-source) |
+| Linux | x86-64 and ARM, with glibc 2.35 or later, such as Ubuntu 22.04 and Debian 12 |
+| Windows | Through WSL 2 |
 
-On Linux, `keyden run` uses bubblewrap to keep the agent away from Keyden's own files.
+On Linux, install bubblewrap too. `keyden run` uses it to keep the agent away from Keyden's own files:
+
+```bash
+sudo apt-get install -y bubblewrap
+```
+
+### Options
+
+Set these for `sh`, not for `curl`:
+
+```bash
+curl -fsSL https://keyden.io/install.sh | KEYDEN_VERSION=0.1.0 sh
+```
+
+| Variable | Purpose |
+| --- | --- |
+| `KEYDEN_VERSION` | The release to install. Default: the latest |
+| `KEYDEN_INSTALL_DIR` | Where to install. Default: `/usr/local/bin` if you can write to it, otherwise `~/.local/bin` |
+| `KEYDEN_BASE_URL` | Where to download from, for a mirror |
+
+### Check where a download came from
+
+Each release file is signed when it is built. With the [GitHub CLI](https://cli.github.com), check that one was built from the Keyden repository by its release workflow:
+
+```bash
+gh release download v0.1.0 --repo keyfort/keyden --pattern 'keyden-*.tar.gz'
+for f in keyden-*.tar.gz; do
+  gh attestation verify "$f" --repo keyfort/keyden || echo "do not use $f"
+done
+```
+
+### Build from source
+
+You need a stable [Rust toolchain](https://rustup.rs), and on Linux a C compiler.
+
+```bash
+cargo install --locked --git https://github.com/keyfort/keyden --tag v0.1.0 keyden-cli keyden-server
+```
 
 ## Check it
 
@@ -64,11 +100,13 @@ Remove each service with its key first. The keys are in your keychain, so deleti
 ```bash
 keyden service remove stripe --delete-key
 keyden stop
-cargo uninstall keyden-cli keyden-server
+rm "$(command -v keyden)" "$(command -v keyden-server)"
 rm -r ~/.keyden
 ```
 
-This also deletes the audit log and the signing key. Keep a copy if you still need to verify receipts.
+If you built from source, use `cargo uninstall keyden-cli keyden-server` instead of the first `rm`.
+
+Deleting `~/.keyden` also deletes the audit log and the signing key. Keep a copy if you still need to verify receipts.
 
 ## Shell completions
 

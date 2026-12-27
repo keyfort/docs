@@ -55,7 +55,9 @@ keyden approve 185c8806            # the end of an id is enough
 keyden deny 185c8806 --note "wrong customer"
 keyden audit verify
 keyden audit query --principal agent:local --since 2h
+keyden audit query --outcome unknown   # calls that got no answer
 keyden receipt verify @receipt.jws --audit-log ~/.keyden/state/audit.jsonl
+keyden receipt verify @receipt.jws --body @body.json --header 'Stripe-Account: acct_1'
 ```
 
 `approve` and `deny` ask for confirmation. Scripts pass `--yes`.

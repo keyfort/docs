@@ -8,13 +8,13 @@ This takes a few minutes and uses httpbin.org, a public API that echoes requests
 
 <Steps>
   <Step title="Install">
-    You need macOS or Linux and a stable [Rust toolchain](https://rustup.rs).
+    On a Mac with Apple silicon, or on Linux:
 
     ```bash
-    cargo install --locked --git https://github.com/keyfort/keyden keyden-cli keyden-server
+    curl -fsSL https://keyden.io/install.sh | sh
     ```
 
-    See [Installation](/docs/installation) for Linux packages and upgrades.
+    See [Installation](/docs/installation) for other systems, options, and upgrades.
   </Step>
 
   <Step title="Start the broker">
@@ -92,9 +92,12 @@ This takes a few minutes and uses httpbin.org, a public API that echoes requests
       service:      httpbin
       secret_ref:   keychain/httpbin
       request:      GET https://httpbin.org:443/anything
+      request_hash: 5d0c…
       decision:     allow (rule=httpbin-reads)
       upstream:     HTTP 200 (216ms)
-      audit chain: INTACT (11 events)
+      audit_hash:   69e5…
+      audit chain:  INTACT (11 events)
+      audit event:  secret.proxy (ts=…, principal=agent:local, secret=keychain/httpbin)
     ```
   </Step>
 

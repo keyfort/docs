@@ -9,6 +9,9 @@ Start with `keyden doctor`. It checks the installation, the policies, and each s
 ## The broker
 
 <AccordionGroup>
+  <Accordion title="It does not start, and names an unknown field">
+    A policy, services, or role file has a field that does not exist, often a misspelled one. Keyden refuses the file, because ignoring the field could allow more than you meant. Correct it. For policies, `keyden policy lint` names the file and the field.
+  </Accordion>
   <Accordion title="no Keyden broker is answering">
     Start it with `keyden start`. For a broker on another machine, pass `--url` or set `KEYDEN_URL`.
   </Accordion>
@@ -26,6 +29,9 @@ Start with `keyden doctor`. It checks the installation, the policies, and each s
 ## Calls
 
 <AccordionGroup>
+  <Accordion title="502 or 504, and the outcome is unknown">
+    The API may have received the call, but no answer was seen. A write may have taken effect. Check with the API before you send it again. `keyden audit query --outcome unknown` lists these calls. With the outcome `not_sent`, nothing reached the API.
+  </Accordion>
   <Accordion title="PERMISSION_DENIED">
     No rule allows the call, or a rule denies it. See which one with `keyden check stripe POST /v1/refunds`, and change it with `keyden policy edit service-stripe.yaml`.
   </Accordion>
