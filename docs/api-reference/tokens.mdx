@@ -23,7 +23,7 @@ Returns the resolved principal for the current mTLS certificate or bearer JWT.
 
 ## `POST /v1/token`
 
-Mints a short-lived Ed25519 bearer JWT (`aud: "keyden-api"`, default TTL `900s`) for the authenticated mTLS or dev principal. Optionally accepts `Idempotency-Key`.
+Mints a short-lived Ed25519 bearer JWT (`aud: "keyden-api"`, default TTL `900s`) for the authenticated caller. Optionally accepts `Idempotency-Key`.
 
 ```bash
 curl -s -X POST https://keyden.internal:8400/v1/token \
@@ -38,7 +38,7 @@ curl -s -X POST https://keyden.internal:8400/v1/token \
 
 ## `POST /v1/token/github`
 
-Unauthenticated bootstrap endpoint (IP rate-limited). Verifies a GitHub Actions OIDC JWT against GitHub's JWKS (`KEYDEN_GITHUB_JWKS_URL`) and optional `KEYDEN_GITHUB_AUDIENCE`, returning a Keyden bearer JWT for `github:<owner>/<repo>`.
+Unauthenticated bootstrap endpoint (IP rate-limited). Returns `404` until `KEYDEN_GITHUB_OWNERS` lists the accounts you trust. Verifies a GitHub Actions OIDC token and its audience (`KEYDEN_GITHUB_AUDIENCE`, default `keyden`), and returns a Keyden bearer JWT for `github:<owner>/<repo>`.
 
 <ParamField body="github_token" type="string" required>
   Raw OIDC JWT obtained from `ACTIONS_ID_TOKEN_REQUEST_URL`.
@@ -53,9 +53,7 @@ Unauthenticated bootstrap endpoint (IP rate-limited). Verifies an OIDC JWT again
 <ParamField body="token" type="string" required>
   Raw OIDC JWT from the workload runtime.
 </ParamField>
-<ParamField body="issuer" type="string" required>
-  Issuer URL matching an entry in `KEYDEN_OIDC_ISSUERS`.
-</ParamField>
+The issuer is read from the token and has to be one you configured.
 
 ---
 

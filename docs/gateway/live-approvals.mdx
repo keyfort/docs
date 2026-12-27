@@ -1,134 +1,113 @@
 ---
-title: "Live Approvals"
-sidebarTitle: "Live Approvals"
-description: "Pause high-risk HTTP actions on the wire until M-of-N approvers sign off on the exact request hash."
+title: "Approvals"
+sidebarTitle: "Approvals"
+description: "Hold a call until someone has read and approved that exact request."
 icon: "user-check"
 ---
 
-Secret-scoped approvals solve human-in-the-loop access for interactive engineers, but they leave a **TOCTOU gap** for autonomous agents: an agent can ask for a 30-minute grant to issue a \$10 refund, then reuse that same grant token to issue a \$100,000 payout.
+A time-boxed grant has a gap. An agent can ask for 30 minutes to refund \$10, and then use the same grant to refund \$10,000. With `approval_binding: exact_request`, a person approves one request, and only that request.
 
-Setting `approval_binding: exact_request` on a `require_approval` rule eliminates that gap completely.
-
-## Request hash binding
-
-For every `/p/{service}/*` request matching an `exact_request` rule, Keyden computes a deterministic SHA-256 digest over the entire semantic request:
-
-```text
-request_hash = sha256(
-    UPPER(method) + "\n" +
-    host          + "\n" +
-    canonical_path + "\n" +
-    raw_query     + "\n" +
-    sha256_hex(body)
-)
+```yaml
+- name: approve-refunds
+  effect: require_approval
+  when:
+    principal: { type: agent }
+  access:
+    secrets: ["keychain/stripe"]
+    operations: ["read"]
+    delivery: ["proxy"]
+    actions: ["POST api.stripe.com/v1/refunds"]
+    approvers: ["role:operator"]
+    min_approvals: 1
+    ttl: 5m
+    approval_binding: exact_request
 ```
 
-- Changing a single byte of the JSON body, query string, path, host, or HTTP verb produces a completely different `request_hash`.
-- Plaintext request bodies are **never** stored in the approval store, audit log, or webhooks — only `body_sha256` and `request_hash`.
-- Every bound approval has `max_uses: 1` and mints **no reusable grant JWT**.
+The starter policy that `keyden service add` writes does this for every write.
 
-## Live pause-and-approve sequence
+## What an approval covers
 
-```mermaid
-sequenceDiagram
-    participant Agent as AI Agent / SDK
-    participant Keyden as Keyden (/p/{service}/*)
-    participant Approver as Approvers (M-of-N)
-    participant Upstream as Upstream API
+The method, host, path, query, body, and every header that can change what the request does, such as `Stripe-Account`. If any of it changes, a new approval is needed. An approval works once.
 
-    Agent->>Keyden: POST /p/stripe/v1/refunds (Prefer: wait=60)
-    Keyden->>Keyden: Compute request_hash, persist bound approval (max_uses=1)
-    Keyden-->>Approver: Webhook approval.requested (method, host, path, body_sha256)
-    Note over Agent,Keyden: HTTP connection held open via tokio::sync::Notify
-    Approver->>Keyden: POST /admin/v1/approvals/{id}/decision (quorum reached)
-    Keyden->>Keyden: Wake immediately, atomically burn uses=1, re-check revocations
-    Keyden->>Upstream: Forward exact request + injected backend credential
-    Upstream-->>Keyden: 200 OK
-    Keyden-->>Agent: 200 OK + X-Keyden-Receipt (includes approver_ids)
-```
+Tracing, caching, and client-identification headers and `Idempotency-Key` are left out, so that an SDK can retry.
 
-## Controlling wait behavior (`Prefer: wait=N`)
+## Deciding
 
-Keyden honors the RFC 7240 `Prefer` header on `/p/{service}/*`:
-
-| Header | Behavior |
+| Where | How |
 | --- | --- |
-| *(omitted)* | Holds up to `service.approval_wait_secs` (default `30` seconds, hard cap `120` seconds). |
-| `Prefer: wait=90` | Holds up to `90` seconds (capped at `120`). |
-| `Prefer: wait=0` | Opens the bound approval immediately and returns `403 APPROVAL_REQUIRED` without blocking. |
+| Terminal | `keyden watch`, or `keyden approvals` and then `keyden approve` |
+| Browser | `keyden ui`, then **Approvals** |
+| Slack | Buttons on a message. See below |
+| API | `POST /admin/v1/approvals/{id}/decision` |
 
-<Check>
-  To protect broker sockets from exhaustion, Keyden caps concurrent paused live waits at **64** in-flight connections and enforces a **20 approvals per principal per day** creation limit. When the pool is full or the deadline elapses, Keyden falls back cleanly to the async replay flow below.
-</Check>
+The terminal and the console show the whole request, including headers and body. Characters that hide or reorder text are made visible. The headers and body are deleted once the request is decided or expires, and never enter the audit log, receipts, webhooks, or Slack.
 
-## Async fallback & single-use replay
+A caller cannot approve its own request. With `min_approvals: 2`, two different people have to agree.
 
-When `Prefer: wait=0` is sent or a live wait times out before quorum completes, Keyden returns `403 Forbidden` with everything the caller needs to replay once approved:
+## While the call waits
+
+The connection stays open for up to 120 seconds. When someone approves, the call continues at once.
+
+| Header | Effect |
+| --- | --- |
+| *(none)* | Waits for the service's `approval_wait_secs`, by default 120 seconds |
+| `Prefer: wait=30` | Waits up to 30 seconds. 120 is the most |
+| `Prefer: wait=0` | Returns at once with `APPROVAL_REQUIRED` |
+
+Up to 64 calls can wait at the same time, and a caller can open 20 approval requests a day. Repeating a request that is already waiting does not count.
+
+## When nobody decides in time
+
+The call returns `403`:
 
 ```json
 {
   "error": {
     "code": "APPROVAL_REQUIRED",
-    "message": "approval 'apr_019...' pending for exact request — once approved, replay with header x-keyden-approval-id: apr_019...",
-    "request_id": "019...",
     "details": {
-      "approval_id": "apr_019...",
+      "approval_id": "01a2b678-3357-725a-8a4b-aef9185c8806",
       "approval_binding": "exact_request",
-      "request_hash": "4a90b3...",
+      "request_hash": "3608c768…",
       "retry_header": "x-keyden-approval-id",
-      "poll_url": "/v1/approvals/apr_019..."
+      "poll_url": "/v1/approvals/01a2b678-3357-725a-8a4b-aef9185c8806"
     }
   }
 }
 ```
 
-Once approvers reach quorum, replay the **exact** HTTP request with the `X-Keyden-Approval-Id` header:
+After it is approved, send the same request again with that id:
 
 ```bash
-curl -i -X POST https://keyden.internal:8400/p/stripe/v1/refunds \
-  -H "Authorization: Bearer $KEYDEN_TOKEN" \
-  -H "X-Keyden-Approval-Id: apr_019..." \
+curl -X POST "$KEYDEN_PROXY_URL/p/stripe/v1/refunds" \
+  -H "X-Keyden-Approval-Id: 01a2b678-3357-725a-8a4b-aef9185c8806" \
   -H "Content-Type: application/json" \
   -d '{"charge":"ch_123","amount":4200}'
 ```
 
-Keyden atomically verifies:
-1. Caller matches `approval.requester.id`.
-2. Target matches `approval.secret_ref`.
-3. Recomputed `request_hash` equals `approval.request_hash`.
-4. Approval status is `approved`, within `decided_at + grant_ttl_secs`, and `uses < 1`.
-5. Principal is not disabled and secret is not quarantined.
+If anything differs, the answer is `APPROVAL_INVALID` and the approval is not used up.
 
-If any check fails (for example, the caller tampers with `amount`), Keyden returns `403 APPROVAL_INVALID` **without** burning the approval's use count. On exact match, `uses` increments to `1`, persists to disk, and any second replay fails closed.
+Denying a request, disabling the caller, or revoking the secret ends the wait at once.
 
-## Hardening guarantees
+## Slack
 
-- **No grant-token bypass**: secret-scoped approval grants (`GrantKind::Approval`) are rejected on `exact_request` rules. Only dual-approved emergency break-glass (`GrantKind::Breakglass`) or a matching bound approval can satisfy them.
-- **No grant exchange**: `POST /v1/approvals` refuses `exact_request` rules, and `POST /v1/approvals/{id}/use` rejects bound approvals with `400 VALIDATION`.
-- **Instant abort on deny or kill switch**: if an approver denies, or an admin calls `/admin/v1/principals/{id}/disable` or `/admin/v1/revoke` while a request is paused, `approval_notify` wakes the handler immediately and returns `403 APPROVAL_DENIED` / `403 PRINCIPAL_DISABLED` / `403 SECRET_REVOKED`.
+Keyden posts each request to a channel with **Approve** and **Deny** buttons.
 
-## Slack approvals (chatops)
-
-Approvers can decide directly from Slack instead of polling the API. When `approval.requested` fires, Keyden posts a Block Kit card to `KEYDEN_SLACK_CHANNEL` with the request method, canonical path, service, requester, and expiry — plus **Approve** / **Deny** buttons.
+<Warning>
+  Slack does not show the headers or the body, because they stay on your machine. Read them in the console before you approve something that depends on them.
+</Warning>
 
 <Steps>
   <Step title="Create a Slack app">
-    Enable **Interactivity** and set the Request URL to `https://keyden.internal:8400/slack/interactions`. Note the app's **Signing Secret** and install a bot token with `chat:write`.
+    Turn on **Interactivity** and set the request URL to `https://keyden.internal:8400/slack/interactions`. Install a bot token with `chat:write`.
   </Step>
-  <Step title="Configure Keyden">
+  <Step title="Configure the broker">
     ```bash
-    export KEYDEN_SLACK_SIGNING_SECRET="..."   # verifies inbound v0 signatures
-    export KEYDEN_SLACK_BOT_TOKEN="xoxb-..."   # posts approval cards
-    export KEYDEN_SLACK_CHANNEL="C01234567"    # default channel for cards
-    # Optional Slack-user → Keyden-principal mapping (JSON):
+    export KEYDEN_SLACK_SIGNING_SECRET="..."
+    export KEYDEN_SLACK_BOT_TOKEN="xoxb-..."
+    export KEYDEN_SLACK_CHANNEL="C01234567"
     export KEYDEN_SLACK_USER_MAP='{"U0123ABC":{"id":"human:alice","roles":["finance"]}}'
     ```
   </Step>
-  <Step title="Approve or deny">
-    Clicking a button POSTs a form-encoded payload to `/slack/interactions`. Keyden verifies the `v0` HMAC-SHA256 signature (5-minute replay window), maps the Slack user to a principal, runs the **same** quorum/grant/bound-approval logic as `POST /admin/v1/approvals/{id}/decide`, and updates the card ephemerally via Slack's `response_url`. Unmapped Slack users default to `slack:{user_id}` and can only satisfy approver patterns that match it.
-  </Step>
 </Steps>
 
-<Note>
-  Slack decisions are recorded in the audit log identically to API decisions (`approval.decide` with `approver.id = slack:{user}` or the mapped principal). Self-approval rules, quorum counting, and deny/expiry wake-ups behave exactly as with CLI or API approvers.
-</Note>
+Someone who is not in the map is `slack:{user_id}`, and can only decide where a rule names that id.

@@ -4,7 +4,7 @@ description: "Complete YAML schema, evaluation order, static linter rules, and d
 icon: "file-code"
 ---
 
-Keyden policies are versioned YAML files stored in Git (`KEYDEN_POLICY_DIR`, default `./policies`). Every `*.yaml` and `*.yml` file under the policy directory is loaded recursively, statically linted, and compiled in memory.
+Policies are YAML files. On a local install they are in `~/.keyden/policies`, and `keyden policy edit` opens one and activates it once it is valid. On a server, set `KEYDEN_POLICY_DIR` and keep the files in git. Every `*.yaml` and `*.yml` file below that directory is loaded.
 
 ## Evaluation order (fail-closed)
 
@@ -33,6 +33,8 @@ rules:
       env: prod                        # matches principal.attributes["env"]
       source_cidr: ["10.0.0.0/8"]      # client IP must fall within at least one CIDR
       time: "09:00-17:00 UTC"          # UTC window; overnight windows (22:00-06:00) wrap cleanly
+      body:                            # fields of a JSON or form body, or MCP arguments
+        amount: { lte: 10000 }
     access:
       secrets: ["aws-sm/prod/stripe*"] # glob patterns against backend/path
       operations: ["read"]             # read | list | write | rotate | *
@@ -43,7 +45,7 @@ rules:
       ttl: 15m                         # max grant TTL for require_approval (e.g. 5m, 1h)
       approvers: ["role:lead"]         # exact principal id or role:<value>
       min_approvals: 2                 # M-of-N distinct approvers required
-      approval_binding: exact_request  # secret (default) | exact_request
+      approval_binding: exact_request  # none (default) | exact_request
       action_quotas:                   # per-principal rate limits per action pattern
         "POST api.stripe.com/v1/refunds": "5/hour"   # N/unit: s|min|h|d
 ```
@@ -61,8 +63,11 @@ rules:
 | `access.operations` | `read`, `list`, `write`, `rotate`, or `*`. |
 | `access.delivery` | `inject`, `proxy`, or `any` (required on `read` rules). |
 | `access.upstreams` | Egress allowlist for `proxy` delivery (`host` or `host:port` globs). Empty = unrestricted. |
-| `access.actions` | `"METHOD host[/path-glob]"` matched against canonicalized proxy actions. Empty = unrestricted. |
-| `access.approval_binding` | `"secret"` (reusable time-boxed grant JWT) or `"exact_request"` (single-use request-hash bound). |
+| `access.actions` | `"METHOD host[/path-glob]"`, or `"MCP host/tool"`. Empty = unrestricted. See [Action policies](/docs/gateway/actions). |
+| `when.body` | Tests on body fields. See [Rules about the body](/docs/gateway/actions#rules-about-the-body). |
+| `access.approval_binding` | `"none"` (a time-boxed grant that can be reused) or `"exact_request"` (one request, once). |
+| `access.action_quotas` | Most calls per caller and time window for matching requests, such as `"5/hour"`. Counted in memory, so a restart resets them. |
+| `egress.allow` | At the top level of a file, next to `rules`. Limits every call to these hosts, whatever rule allowed it. |
 
 ## Static linter (`keyden policy lint`)
 
@@ -79,7 +84,7 @@ Keyden treats any invalid or unenforceable policy construct as a **hard lint err
 # Validate in CI before merge
 keyden policy lint ./policies
 
-# Hot-reload without restarting keyden-server
-curl -X POST https://keyden.internal:8400/admin/v1/policies/reload \
-  -H "X-Admin-Token: $KEYDEN_ADMIN_TOKEN"
+# Load changes without restarting. An invalid policy is rejected and the
+# running one stays
+keyden policy reload
 ```

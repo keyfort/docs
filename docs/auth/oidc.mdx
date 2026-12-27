@@ -11,7 +11,7 @@ Both bootstrap endpoints (`/v1/token/github` and `/v1/token/oidc`) are **unauthe
 
 ## GitHub Actions OIDC
 
-1. Pin `KEYDEN_GITHUB_AUDIENCE` on `keyden-server` (for example `KEYDEN_GITHUB_AUDIENCE=keyden`).
+1. On the broker, set `KEYDEN_GITHUB_OWNERS` to the GitHub accounts you trust, such as `myorg`. Until then this endpoint is off, because GitHub signs these tokens for every repository. The audience is `keyden` unless you set `KEYDEN_GITHUB_AUDIENCE`.
 2. Grant `permissions: id-token: write` to the workflow job.
 3. Exchange the workflow OIDC token via `keyden auth github` or `POST /v1/token/github`:
 
@@ -32,7 +32,9 @@ jobs:
           echo "::add-mask::$KEYDEN_TOKEN"
           echo "KEYDEN_TOKEN=$KEYDEN_TOKEN" >> "$GITHUB_ENV"
 
-      - name: Run deploy with brokered secret
+      # The script can read this secret. To keep a key away from the job,
+      # call the API through /p/{service} instead.
+      - name: Run deploy with a secret from the broker
         env:
           KEYDEN_URL: https://keyden.internal:8400
         run: keyden run --secret aws-sm/prod/deploy-key=DEPLOY_KEY -- ./deploy.sh
@@ -68,14 +70,14 @@ rules:
 
 ## Generic OIDC & Kubernetes ServiceAccounts
 
-Configure one or more trusted OIDC issuers on `keyden-server` using `KEYDEN_OIDC_ISSUERS` (JSON array):
+Set the issuers you trust in `KEYDEN_OIDC_ISSUERS`. Each needs at least one audience, or the broker does not start:
 
 ```bash
 export KEYDEN_OIDC_ISSUERS='[
   {
     "issuer": "https://kubernetes.default.svc.cluster.local",
     "jwks_url": "https://kubernetes.default.svc.cluster.local/openid/v1/jwks",
-    "audience": "keyden"
+    "audiences": ["keyden"]
   }
 ]'
 ```
@@ -86,7 +88,7 @@ Pods exchange their projected ServiceAccount token (`POST /v1/token/oidc`):
 SA_TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
 curl -s -X POST https://keyden.internal:8400/v1/token/oidc \
   -H "Content-Type: application/json" \
-  -d "{\"token\":\"$SA_TOKEN\",\"issuer\":\"https://kubernetes.default.svc.cluster.local\"}"
+  -d "{\"token\":\"$SA_TOKEN\"}"
 ```
 
-Kubernetes tokens carrying the `kubernetes.io` claim map to `principal.id = k8s:<namespace>/<serviceaccount>` with `namespace` and `service_account` attributes populated automatically. Non-Kubernetes OIDC issuers map to `oidc:<sub>`.
+Kubernetes tokens carrying the `kubernetes.io` claim map to `principal.id = k8s:<namespace>/<serviceaccount>` with `namespace` and `service_account` attributes populated automatically. Other issuers map to `oidc:<issuer-host>:<sub>`. For people, add `"principal_type": "human"` and `"id_claim": "email"`.

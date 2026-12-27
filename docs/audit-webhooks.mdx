@@ -5,27 +5,25 @@ description: "Tamper-evident SHA-256 hash-chained audit logs, real-time export s
 icon: "scroll"
 ---
 
-Every data-plane decision, secret access, approval vote, revocation, and policy reload is written to an append-only JSONL audit log (`KEYDEN_AUDIT_LOG`, default `audit.jsonl`) before the broker finishes processing the request.
+Calls, decisions, approvals, failed sign-ins, and operator changes are written to an audit log, by default `~/.keyden/state/audit.jsonl`. If it cannot be written, the broker answers `503` and allows nothing until it can.
 
 ## Hash-chained audit log
 
-Each line is a JSON `AuditEvent` containing `prev_hash` and `hash = sha256(canonical_event_without_hash + prev_hash)`. Modifying, reordering, or deleting a single historical line breaks the chain immediately.
+Each line is a JSON `AuditEvent` containing `prev_hash` and `hash = sha256(canonical_event_without_hash + prev_hash)`. Changing, reordering, or removing an entry breaks the chain. Someone who can write to the file could rebuild all of it, so export events to another system.
 
 Verify integrity locally or remotely:
 
 <CodeGroup>
   ```bash Local file verification
-  keyden audit verify ./audit.jsonl
+  keyden audit verify
   ```
 
   ```bash Remote broker verification
-  KEYDEN_URL=https://keyden.internal:8400 \
-  KEYDEN_ADMIN_TOKEN=$KEYDEN_ADMIN_TOKEN \
-  keyden audit verify-remote
+  keyden audit verify-remote --url https://keyden.internal:8400
   ```
 
   ```bash Filterable audit query
-  keyden audit query --principal-id agent:support-bot --since 1h --limit 50
+  keyden audit query --principal agent:support-bot --since 1h --limit 50
   ```
 </CodeGroup>
 
@@ -36,7 +34,7 @@ Stream sealed audit events asynchronously to SIEMs and log pipelines using a com
 | Sink spec | Behavior |
 | --- | --- |
 | `stdout` | Writes each sealed JSON event line to stdout (ideal for Kubernetes / Datadog / Fluent Bit log collectors). |
-| `file:<path>` | Appends to a rotating JSONL file (`10 MiB` rotation). |
+| `file:<path>[:<max-bytes>]` | Appends to a JSONL file, which rotates to `.1` at 100 MiB unless you set a size. |
 | `webhook:<https-url>` | POSTs sealed events signed with HMAC-SHA256 using `KEYDEN_AUDIT_WEBHOOK_SECRET`. |
 
 ```bash
@@ -50,10 +48,12 @@ Register webhook endpoints via the admin plane to drive Slack approval bots, Pag
 
 | Event | When emitted |
 | --- | --- |
-| `approval.requested` | New secret-scoped or `exact_request` bound approval opened (includes `bound_request` and `request_hash`). |
+| `approval.requested` | New secret-scoped or `exact_request` bound approval opened (includes the method, host, path, and `request_hash`, never the headers or body). |
 | `approval.decided` | Approval reaches quorum or is denied. |
 | `access.denied` | Policy denial, disabled principal, or revocation event. |
-| `access.breakglass` | Dual-approved emergency break-glass grant issued. |
+| `breakglass.requested` | An operator asked for emergency access and a second one has to confirm. |
+| `access.breakglass` | Emergency access was confirmed or used. |
+| `mcp.schema_drift` | An MCP tool changed its definition. |
 | `webhook.test` | Synthetic test event from `POST /admin/v1/webhooks/{id}/test`. |
 
 ### Verifying webhook signatures
@@ -63,9 +63,9 @@ Every delivery carries an `X-Broker-Signature` header (`t=<unix>,v1=<hex-hmac-sh
 ```bash
 # Register a webhook (prints the signing secret once)
 keyden webhook add https://bot.internal/keyden-events \
-  --event approval.requested \
-  --event access.denied
+  --events approval.requested \
+  --events access.denied
 
 # Send a test delivery
-keyden webhook test whk_019...
+keyden webhook test wh_...
 ```

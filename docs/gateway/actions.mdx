@@ -65,7 +65,7 @@ rules:
         - "GET api.stripe.com/v1/customers/*"
         - "GET api.stripe.com/v1/charges/*"
 
-  # 3. Gate refunds on 2-of-2 human approval bound to the exact request body.
+  # 3. Refunds need two approvals of the exact request.
   - name: approve-refunds
     effect: require_approval
     when:
@@ -87,19 +87,31 @@ rules:
 ```
 
 <Note>
-  Rules that specify `access.actions` **only** match proxied requests carrying an HTTP action context (`/p/{service}/*` and `/v1/proxy`). Plain `/v1/inject` and `/v1/list` calls have no action context and never match an action-restricted rule.
+  Rules that specify `access.actions` **only** match calls to a service (`/p/{service}/…`). Plain `/v1/inject` and `/v1/list` calls have no action context and never match an action-restricted rule.
 </Note>
 
-## Path canonicalization & anti-smuggling
+## Rules about the body
 
-Before any `access.actions` glob runs, Keyden validates and canonicalizes the request path via `canonicalize_action_path`:
+`when.body` tests fields of a JSON body, or of a form body such as Stripe's:
 
-- Rejects dot-segments (`.` and `..`), both literal and percent-encoded (`%2e`, `%2E`, `.%2e`).
-- Rejects percent-encoded path separators (`%2f`, `%5c`) and literal backslashes (`\`).
-- Rejects NUL bytes (`%00`), control characters (`<= 0x1F` or `0x7F`), `?`, and `#`.
-- Collapses redundant consecutive slashes (`//` → `/`).
+```yaml
+- name: large-refunds-need-a-person
+  effect: require_approval
+  when:
+    principal: { type: agent }
+    body:
+      amount: { gt: 10000 }
+```
 
-Any request containing traversal or smuggling sequences fails closed with `400 VALIDATION` before policy evaluation and before touching upstream.
+Sometimes Keyden cannot tell: the body is unreadable, or `amount` is the text `"5000"`, which the API may turn into a number. Then the rule that restricts applies, and the rule that allows does not.
+
+Operators: `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `in`, `not_in`, `matches`, `exists`, and `max_len`. A dot reaches into nested fields, such as `metadata.order`.
+
+## How paths are matched
+
+Paths are normalized first. Traversal, encoded separators, backslashes, and control characters get `400`.
+
+An `allow` rule matches the path exactly. A `deny` or `require_approval` rule also matches other spellings that APIs often accept: another letter case, a trailing slash, and `;parameters`. So a rule that restricts cannot be avoided by spelling the path differently.
 
 ## Dry-running action policies
 
@@ -107,19 +119,17 @@ Test action rules locally against your Git policies or remotely against a runnin
 
 <CodeGroup>
   ```bash Local CLI
-  keyden policy test \
+  keyden policy test ./policies \
     --principal-id agent:support-bot \
     --principal-type agent \
     --attr team=support \
     --secret aws-sm/prod/stripe-secret-key \
     --delivery proxy \
-    --action "POST api.stripe.com/v1/refunds" \
-    --policy-dir ./policies
+    --action "POST api.stripe.com/v1/refunds"
   ```
 
   ```bash Remote Broker Explain
   KEYDEN_URL=https://keyden.internal:8400 \
-  KEYDEN_ADMIN_TOKEN=$KEYDEN_ADMIN_TOKEN \
   keyden explain agent:support-bot aws-sm/prod/stripe-secret-key \
     --principal-type agent \
     --attr team=support \

@@ -1,24 +1,27 @@
 ---
 title: "Service Gateway"
 sidebarTitle: "Service Gateway"
-description: "Transparent HTTP reverse proxy with action-level policy, exact-request live approvals, and X-Keyden-Receipt."
+description: "Call an API through the broker, with policy, approvals, and a signed receipt."
 icon: "arrow-left-right"
 ---
 
 ## `ANY /p/{service}/{*path}`
 
-Routes raw HTTP calls (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) to a service configured in `KEYDEN_SERVICES_FILE`. Returns the **raw upstream status code, headers, and body** directly — no JSON envelope — with an `X-Keyden-Receipt` header attached.
+Routes raw HTTP calls (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) to a service you have added. Returns the **raw upstream status code, headers, and body** directly — no JSON envelope — with an `X-Keyden-Receipt` header attached.
 
 ### Request headers
 
 <ParamField header="Authorization" type="string">
-  Keyden bearer JWT (when not using mTLS). Always stripped before forwarding upstream.
+  Your Keyden token, when you do not use a client certificate. It is removed before the call is forwarded.
+</ParamField>
+<ParamField header="X-Keyden-Token" type="string">
+  The same, for SDKs that set `Authorization` themselves. `keyden run` uses this.
 </ParamField>
 <ParamField header="Prefer" type="string">
   RFC 7240 wait preference for `approval_binding: exact_request` rules, e.g. `Prefer: wait=60` (capped at `120s`) or `Prefer: wait=0` to return `403 APPROVAL_REQUIRED` immediately with an `approval_id`.
 </ParamField>
 <ParamField header="X-Keyden-Approval-Id" type="string">
-  Replays a previously approved single-use `exact_request` approval ID against the byte-identical request.
+  Replays a previously approved single-use `exact_request` approval ID for the same request.
 </ParamField>
 
 ### Response headers
@@ -26,6 +29,8 @@ Routes raw HTTP calls (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS
 <ResponseField name="X-Keyden-Receipt" type="string">
   Ed25519 compact JWS (`typ: "keyden-receipt"`, `aud: "keyden-receipt"`) binding principal, policy rule, request hash, approver quorum, audit chain hash, and upstream HTTP status.
 </ResponseField>
+
+`ANY /r/{host}/{*path}` is the same, by the API's host name instead of the service's name.
 
 ### Examples
 
@@ -46,7 +51,7 @@ Routes raw HTTP calls (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS
   ```bash Replay exact request after async approval
   curl -i -X POST https://keyden.internal:8400/p/stripe/v1/refunds \
     -H "Authorization: Bearer $KEYDEN_TOKEN" \
-    -H "X-Keyden-Approval-Id: apr_019..." \
+    -H "X-Keyden-Approval-Id: 01a2b678-3357-725a-8a4b-aef9185c8806" \
     -H "Content-Type: application/json" \
     -d '{"charge":"ch_123","amount":4200}'
   ```

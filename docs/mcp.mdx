@@ -1,0 +1,70 @@
+---
+title: "MCP Servers"
+description: "Rules per tool and argument, filtered tool lists, and pinned tool definitions."
+icon: "blocks"
+---
+
+A service can be an MCP server that speaks Streamable HTTP. Point the agent's MCP client at `/p/{service}`.
+
+```yaml services.yaml
+services:
+  - name: billing-mcp
+    protocol: mcp
+    upstream: https://mcp.example.com/mcp
+    secret_ref: aws-sm/prod/billing-mcp
+    credential: { type: header, name: Authorization, template: "Bearer {secret}" }
+    mcp:
+      pin_schemas: tofu
+```
+
+## Rules for tools
+
+Use `MCP` as the method and the tool name as the path. `when.body` can test the arguments under `args`:
+
+```yaml
+rules:
+  - name: small-refunds
+    effect: allow
+    when:
+      principal: { type: agent }
+      body:
+        args.amount: { lte: 10000 }
+    access:
+      secrets: ["aws-sm/prod/billing-mcp"]
+      operations: ["read"]
+      delivery: ["proxy"]
+      actions: ["MCP mcp.example.com/refund_charge"]
+
+  - name: large-refunds
+    effect: require_approval
+    when:
+      principal: { type: agent }
+      body:
+        args.amount: { gt: 10000 }
+    access:
+      secrets: ["aws-sm/prod/billing-mcp"]
+      operations: ["read"]
+      delivery: ["proxy"]
+      actions: ["MCP mcp.example.com/refund_charge"]
+      approvers: ["role:finance"]
+      ttl: 5m
+      approval_binding: exact_request
+```
+
+## What Keyden does with the session
+
+- Tool, resource, and prompt lists only show what the caller may use.
+- A session id works only for the caller that opened it.
+- Batches, repeated JSON keys, and headers that disagree with the body are refused.
+
+## Pinned tool definitions
+
+A server can change what a tool does after you have reviewed it. `mcp.pin_schemas` decides what happens then:
+
+| Value | Behavior |
+| --- | --- |
+| `off` (default) | Definitions are recorded, not enforced |
+| `tofu` | The first definition seen is trusted. A changed one is hidden and refused |
+| `strict` | Only tools listed in `mcp.pinned_tools` with their SHA-256 digest work |
+
+A blocked change is audited as `mcp.schema_drift` and sent to webhooks. With `tofu`, what was seen is kept in memory, so it starts again when the broker restarts. Use `strict` for tools that matter.

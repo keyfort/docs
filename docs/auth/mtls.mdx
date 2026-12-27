@@ -5,11 +5,11 @@ description: "Authenticate workloads with cryptographic X.509 client certificate
 icon: "badge-check"
 ---
 
-Production Keyden deployments authenticate workloads over **mutual TLS (mTLS)**. The client certificate is the credential — there are no static API keys or long-lived tokens baked into containers.
+On a network, workloads identify themselves with a client certificate (**mTLS**). You do not need this on your own machine, where [`keyden run`](/docs/agents) handles identity.
 
 ## How certificates map to principals
 
-When TLS is enabled (`KEYDEN_TLS_CERT`, `KEYDEN_TLS_KEY`, `KEYDEN_TLS_CLIENT_CA`), every TLS handshake requires a client certificate signed by `KEYDEN_TLS_CLIENT_CA`:
+When TLS is enabled (`KEYDEN_TLS_CERT`, `KEYDEN_TLS_KEY`, `KEYDEN_TLS_CLIENT_CA`), a client certificate is checked against `KEYDEN_TLS_CLIENT_CA` whenever one is presented. A call with neither a certificate nor a token is rejected. Health checks, the public keys, and the console's static files need neither. The certificate gives the caller its identity:
 
 1. **SPIFFE URI SAN** *(preferred)*: `spiffe://<trust-domain>/ns/<namespace>/sa/<service-account>`
    - Sets `principal.id` to the full SPIFFE URI.
@@ -21,40 +21,28 @@ See [Policy Language](/docs/policy-language) for matching derived `principal.att
 
 ## Bootstrapping a local CA with `keyden ca`
 
-Keyden ships a built-in Ed25519 PKI utility (`keyden-pki`) for local development, staging, and test clusters:
+For development and tests. In production, use your own CA, cert-manager, or SPIRE.
 
 <Steps>
-  <Step title="Initialize a root CA">
+  <Step title="Create the CA and server certificate">
     ```bash
-    keyden ca init --out ./certs
-    # Writes certs/ca.crt and certs/ca.key (0600)
+    keyden ca init ./certs
+    # ca.crt, ca.key, server.crt, server.key (for localhost), client.crt, client.key
     ```
   </Step>
-  <Step title="Issue a server certificate">
+  <Step title="Issue a client certificate">
     ```bash
-    keyden ca issue \
-      --ca-dir ./certs \
-      --cn keyden-server \
-      --dns localhost \
-      --dns keyden.internal \
-      --out ./certs/server
+    keyden ca issue support-bot \
+      --ca-dir ./certs --out ./certs \
+      --spiffe-id spiffe://keyden.dev/ns/agents/sa/support-bot
     ```
   </Step>
-  <Step title="Issue a workload or agent client certificate">
-    ```bash
-    keyden ca issue \
-      --ca-dir ./certs \
-      --cn support-bot \
-      --spiffe "spiffe://keyden.dev/ns/agents/sa/support-bot" \
-      --out ./certs/support-bot
-    ```
-  </Step>
-  <Step title="Start keyden-server with mTLS enforced">
+  <Step title="Start the broker with TLS">
     ```bash
     export KEYDEN_TLS_CERT="./certs/server.crt"
     export KEYDEN_TLS_KEY="./certs/server.key"
     export KEYDEN_TLS_CLIENT_CA="./certs/ca.crt"
-    export KEYDEN_SIGNING_KEY="./certs/signing.pem"   # persistent Ed25519 PKCS8 PEM
+    export KEYDEN_SIGNING_KEY="./signing.pem"         # Ed25519, PKCS8 PEM
     keyden-server
     ```
   </Step>
@@ -80,6 +68,6 @@ Keyden ships a built-in Ed25519 PKI utility (`keyden-pki`) for local development
   ```
 </CodeGroup>
 
-<Warning>
-  Always set `KEYDEN_SIGNING_KEY` (PKCS8 Ed25519 PEM) in production. Without it, Keyden generates an ephemeral key on startup — every issued JWT and `X-Keyden-Receipt` becomes unverifiable across restarts.
-</Warning>
+<Note>
+  The broker refuses to listen beyond this machine without TLS and a persistent signing key. Without a fixed key, tokens and receipts would stop verifying after a restart. `openssl genpkey -algorithm ed25519 -out signing.pem` creates one.
+</Note>

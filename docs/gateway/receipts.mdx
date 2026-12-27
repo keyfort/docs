@@ -5,7 +5,7 @@ description: "Verify Ed25519-signed X-Keyden-Receipt tokens offline against /.we
 icon: "file-check"
 ---
 
-Every authorized proxied call (`/p/{service}/*` and `/v1/proxy`) returns an `X-Keyden-Receipt` HTTP response header containing an **Ed25519 compact JWS**.
+Every call to a service (`/p/{service}/…`) returns an `X-Keyden-Receipt` HTTP response header containing an **Ed25519 compact JWS**.
 
 Receipts give compliance teams, downstream services, and auditors standalone cryptographic proof of:
 - **Who** executed the action (`principal.id`, `principal.type`)
@@ -13,6 +13,8 @@ Receipts give compliance teams, downstream services, and auditors standalone cry
 - **What** exact request was sent (`request.method`, `request.upstream`, `request.request_hash`, `request.body_sha256`, `request.query_sha256`)
 - **Who approved it** for live `exact_request` calls (`approvals[].approver_ids` and timestamps)
 - **Where** it sits in the tamper-evident audit chain (`audit.event_hash`)
+
+`request_hash` also covers the headers that an approval covers, such as `Stripe-Account`. The receipt does not list those headers yet, so you cannot recompute that hash from the receipt alone.
 
 <Note>
   Receipts never contain secret material, upstream credentials, or request/response bodies — only hashes and metadata.
@@ -59,7 +61,7 @@ Verified payload (`receipt: "keyden-action-v1"`):
   },
   "approvals": [
     {
-      "approval_id": "apr_019...",
+      "approval_id": "01a2b678-3357-725a-8a4b-aef9185c8806",
       "approver_ids": ["human:alice", "human:bob"],
       "decisions": [
         { "approver_id": "human:alice", "decision": "approved", "at": "2026-12-21T16:00:01Z", "break_glass": false },
@@ -80,7 +82,7 @@ Verified payload (`receipt: "keyden-action-v1"`):
 
 ## Offline verification
 
-Because Keyden signs receipts with the same Ed25519 key published at `GET /.well-known/jwks.json`, anyone holding a saved JWKS document can verify a receipt completely offline — even years later or in an air-gapped audit environment.
+Anyone with a saved copy of the broker's public keys (`GET /.well-known/jwks.json`) can verify a receipt offline. If signing fails, the call still succeeds and has no receipt. It is in the audit log either way.
 
 <CodeGroup>
   ```bash Against a local JWKS file (air-gapped)
@@ -92,8 +94,7 @@ Because Keyden signs receipts with the same Ed25519 key published at `GET /.well
   ```
 
   ```bash Against a live broker URL
-  KEYDEN_URL=https://keyden.internal:8400 \
-    keyden receipt verify "$RECEIPT_JWS" --json
+  keyden receipt verify "$RECEIPT_JWS" --jwks https://keyden.internal:8400/.well-known/jwks.json --json
   ```
 
   ```rust Rust (keyden-core)
@@ -106,18 +107,18 @@ Because Keyden signs receipts with the same Ed25519 key published at `GET /.well
 
 ## Denied requests are also signed
 
-Receipts are not allow-only. When the firewall **denies** a request — policy `deny`, `deny_upstream`, or global `egress` rejection — the error response body carries a signed receipt in `details.receipt` (HTTP `403`). The payload records `decision: "deny"` and `upstream.status: 0` (no upstream call was made), giving auditors tamper-proof evidence that a blocked attempt occurred — useful for incident response ("prove the agent tried `DELETE /v1/customers` and we stopped it").
+A denied call returns a signed receipt too, in `details.receipt` of the error. It records the decision and `upstream.status: 0`, because nothing was sent.
 
 ## Audit-chain cross-check
 
-`--audit-log` goes further than signature verification: it replays the broker's SHA-256 hash-chained audit log and proves the receipt's `audit_hash` matches a sealed event — i.e. the authorization decision is part of an **unbroken, untampered** log.
+`--audit-log` also checks the broker's hash-chained log and finds the entry that the receipt names.
 
 ```bash
 keyden receipt verify @receipt.jws --jwks ./keyden-jwks.json \
-  --audit-log /var/log/keyden/audit.jsonl
+  --audit-log ~/.keyden/state/audit.jsonl
 ```
 
-This fails if any prior audit record was edited, reordered, or deleted — turning the receipt from "Keyden says so" into "the chain of custody is intact."
+It fails if an entry was edited, reordered, or removed. Someone who can write to the log could rebuild all of it, so keep receipts or exported events somewhere else too.
 
 ## Token-type isolation
 

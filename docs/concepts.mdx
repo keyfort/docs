@@ -4,7 +4,7 @@ description: "Principals, secret references, policy evaluation, and trust bounda
 icon: "boxes"
 ---
 
-Keyden's security model is built on five small, composable primitives. Understanding how they fit together makes every policy rule and API call predictable.
+These are the ideas behind every rule and every call.
 
 ## Principals
 
@@ -16,10 +16,12 @@ Every data-plane request resolves to a typed **Principal** derived from cryptogr
 | `principal_type` | Coarse identity class | `workload`, `agent`, `human` |
 | `attributes` | Verified key-value claims from cert/OIDC | `env=prod`, `namespace=ml`, `repository=org/repo`, `role=finance` |
 
-Identity resolution order on every request:
-1. **mTLS client certificate** (primary in production — SPIFFE SAN URI or DNS SAN; see [mTLS & SPIFFE](/docs/auth/mtls)).
-2. **Bearer JWT** (`Authorization: Bearer <token>`) issued by `POST /v1/token`, `/v1/token/github`, or `/v1/token/oidc` (verified against Keyden's Ed25519 key and revocation denylist).
-3. **Dev principal** (only when TLS is not configured — plaintext local development).
+A caller is identified by, in this order:
+
+1. **A client certificate** (mTLS), for workloads on a network. See [mTLS & SPIFFE](/docs/auth/mtls).
+2. **A token.** A local credential from `~/.keyden`, a session token from `keyden run`, or a broker token from `/v1/token`, `/v1/token/github`, or `/v1/token/oidc`.
+
+Anything else is rejected, on your own machine too. On a local install the agent is `agent:local` and you are `operator:local`. They are different callers, so an agent cannot approve its own request.
 
 <Warning>
   `X-Keyden-Receipt` JWS tokens use `typ: "keyden-receipt"` and `aud: "keyden-receipt"`. Keyden explicitly rejects receipts if presented as bearer tokens (`aud: "keyden-api"`).
@@ -32,14 +34,15 @@ Secrets are always addressed by a canonical `backend/path` reference (with optio
 ```text
 aws-sm/prod/stripe-secret-key
 vault/secret/data/payments/db#3
+keychain/stripe
 static/dev/api-key
 ```
 
-Keyden never accepts or stores plaintext secret values in policies, approvals, audit logs, webhooks, or receipts.
+Keyden never writes a secret value to its policies, approvals, audit log, webhooks, or receipts.
 
 ## Fail-closed policy evaluation
 
-Policies are YAML files stored in Git and compiled at server startup (or hot-reloaded via `POST /admin/v1/policies/reload`). Every request is evaluated deterministically in strict priority order:
+Policies are YAML files. They are checked when the broker starts and when you reload them. Every request goes through the same steps:
 
 ```mermaid
 flowchart TD
@@ -68,9 +71,9 @@ Keyden supports two approval models depending on blast radius:
 
 | Binding | Policy setting | Token minted? | Reusability | Best for |
 | --- | --- | --- | --- | --- |
-| **Secret-scoped** | `approval_binding: secret` *(default)* | Scoped grant JWT (≤ rule `ttl`, ≤ 1h) | Reusable within TTL for that `secret_ref` + `delivery` | Interactive debugging, batch deploy jobs |
-| **Exact-request** | `approval_binding: exact_request` | **None** (consumed server-side) | **Single-use**, bound to SHA-256 of method + host + path + query + body | Autonomous AI agents, refunds, production writes |
+| **Secret-scoped** | `approval_binding: none` *(default)* | Scoped grant JWT (≤ rule `ttl`, ≤ 1h) | Reusable within TTL for that `secret_ref` + `delivery` | Interactive debugging, batch deploy jobs |
+| **Exact-request** | `approval_binding: exact_request` | **None** (consumed server-side) | **Single-use**, bound to the method, host, path, query, body, and relevant headers | Autonomous AI agents, refunds, production writes |
 
 ## Cryptographic auditability
 
-Every data-plane and control-plane event is sealed into a SHA-256 hash-chained JSONL log where each record commits to `prev_hash`. Proxied calls additionally sign an `X-Keyden-Receipt` JWS referencing that sealed `audit.event_hash`, linking external proof directly into your tamper-evident log.
+Every call and every change an operator makes is written to a hash-chained log, where each entry includes the hash of the one before. If the log cannot be written, the broker refuses calls. Each proxied call also gets a signed receipt that names its log entry.

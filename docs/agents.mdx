@@ -1,0 +1,56 @@
+---
+title: "Running Agents"
+description: "How keyden run gives a command access to your services without giving it your keys."
+icon: "bot"
+---
+
+```bash
+keyden run -- claude
+keyden run --service stripe --ttl 30m -- python agent.py
+```
+
+`keyden run` starts a session, runs your command, and ends the session when the command exits. The session can only call the services you name, or all of them if you name none. It lasts an hour unless you set `--ttl`, and never longer than 8 hours.
+
+## What the agent gets
+
+| Variable | Value |
+| --- | --- |
+| `KEYDEN_PROXY_URL` | A local address. `$KEYDEN_PROXY_URL/p/stripe/v1/customers` calls Stripe |
+| `KEYDEN_SERVICES` | The services it may use, separated by commas |
+| `STRIPE_API_BASE`, `OPENAI_BASE_URL`, … | The address for one service, so that many SDKs work unchanged |
+| `STRIPE_API_KEY`, … | The placeholder `keyden-managed` |
+
+Not every SDK reads its address from the environment. For one that does not, set the base URL in code to the service's address.
+
+<Warning>
+  Tools with a fixed address, such as `gh`, do not go through Keyden yet. They fail, or use a login of their own that Keyden cannot see. This is [planned](https://github.com/keyfort/keyden/issues/46).
+</Warning>
+
+## What it is kept from
+
+- **Your credentials in the environment.** Variables that look like credentials are removed, by name (`*_KEY`, `*_TOKEN`, `DATABASE_URL`, …) and by value (`ghp_…`, a URL with a password, …). Keep one with `--keep-env NAME`.
+- **`~/.keyden`.** It holds the credential that approves requests. macOS uses its built-in sandbox to block it. Linux needs `bwrap` (bubblewrap) installed, and `keyden run` tells you when it is missing.
+
+Some tools start their own macOS sandbox, which does not work inside another one. If a tool fails for that reason, pass `--no-isolation`. It can then read `~/.keyden`.
+
+This is a guard rail and not a full sandbox. See [Limits](/docs/limits).
+
+## Follow and control sessions
+
+```bash
+keyden watch              # live view of requests, sessions, and activity
+keyden sessions list
+keyden sessions pause ID  # every call fails until you resume it
+keyden sessions end ID
+```
+
+The console, `keyden ui`, does the same in a browser.
+
+## When a call is refused
+
+| Error | What it means for the agent |
+| --- | --- |
+| `PERMISSION_DENIED` | Policy does not allow it. Retrying does not help |
+| `APPROVAL_REQUIRED` | Nobody decided in time. After a person approves, send the same request with the `X-Keyden-Approval-Id` header |
+
+`keyden guide` prints this for an agent to read.

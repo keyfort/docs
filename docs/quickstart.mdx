@@ -1,206 +1,127 @@
 ---
 title: "Quickstart"
-description: "Go from zero to an action-bound proxy call, live approval, and verified Ed25519 receipt in 3 minutes."
+description: "Build Keyden, run an agent without giving it a key, approve a write, and verify the receipt."
 icon: "rocket"
 ---
 
-This walkthrough runs `keyden-server` locally in dev mode with an in-memory static secret, routes an HTTP call through `/p/demo/*`, pauses a mutating call for human approval, and verifies the returned `X-Keyden-Receipt` offline.
+This takes a few minutes and uses httpbin.org, a public API that echoes requests, so you need no account and no real key.
 
 <Note>
-  Local dev mode runs over plaintext HTTP when `KEYDEN_TLS_*` variables are unset. Production deployments require mTLS client certificates — see [mTLS & SPIFFE](/docs/auth/mtls) and [Production Deployment](/docs/deployment).
+  macOS and Linux are supported. On Windows, use WSL 2. There is no published release yet, so you build from source.
 </Note>
 
 <Steps>
-  <Step title="Build the server and CLI">
-    Requires Rust stable (`rust-toolchain.toml` is included in the repository).
+  <Step title="Build it">
+    You need a stable Rust toolchain.
 
     ```bash
     git clone https://github.com/keyfort/keyden.git
     cd keyden
     cargo build --release
+    export PATH="$PWD/target/release:$PATH"
     ```
 
-    Binaries are written to `./target/release/keyden-server` and `./target/release/keyden`.
+    To see the whole flow first, run `./scripts/demo.sh`. It uses a mock payments API in a temporary directory.
   </Step>
 
-  <Step title="Define a service alias and action policy">
-    Create a working directory with a service registry (`services.yaml`) and a policy file (`policies/demo.yaml`).
+  <Step title="Start the broker">
+    ```bash
+    keyden start
+    ```
 
-    <CodeGroup>
-      ```yaml services.yaml
-      services:
-        - name: httpbin
-          upstream: https://httpbin.org
-          secret_ref: static/demo/api-key
-          credential:
-            type: header
-            name: Authorization
-            template: "Bearer {secret}"
-          approval_wait_secs: 30
-      ```
+    The first run creates `~/.keyden` with its own credentials and a policy that denies everything. The broker listens on this machine only.
+  </Step>
 
-      ```yaml policies/demo.yaml
-      policyVersion: 1
-      name: quickstart-demo
-      rules:
-        - name: deny-deletes
-          effect: deny
-          when:
-            principal:
-              type: agent
-          access:
-            secrets: ["static/demo/api-key"]
-            operations: ["read"]
-            delivery: ["proxy"]
-            actions: ["DELETE httpbin.org/*"]
-
-        - name: allow-reads
-          effect: allow
-          when:
-            principal:
-              type: agent
-          access:
-            secrets: ["static/demo/api-key"]
-            operations: ["read"]
-            delivery: ["proxy"]
-            upstreams: ["httpbin.org"]
-            actions: ["GET httpbin.org/get*"]
-
-        - name: approve-posts-exact
-          effect: require_approval
-          when:
-            principal:
-              type: agent
-          access:
-            secrets: ["static/demo/api-key"]
-            operations: ["read"]
-            delivery: ["proxy"]
-            upstreams: ["httpbin.org"]
-            actions: ["POST httpbin.org/post"]
-            approvers: ["role:lead"]
-            min_approvals: 1
-            ttl: 5m
-            approval_binding: exact_request
-      ```
-    </CodeGroup>
-
-    Lint the policy before starting the broker:
+  <Step title="Add an API">
+    Enter any text when it asks for a key. httpbin accepts anything.
 
     ```bash
-    ./target/release/keyden policy lint ./policies
-    # OK — 1 policy file(s) valid
+    keyden service add httpbin --upstream https://httpbin.org
+    ```
+
+    The key goes to your operating system's keychain. This also writes a starter policy: agents may read, each write waits for your approval, and deletes are refused.
+
+    <Check>
+      With a real API it is shorter. `keyden service add stripe` knows Stripe's address. Run `keyden service add` without a name to see the built-in apps.
+    </Check>
+  </Step>
+
+  <Step title="Ask what would happen">
+    `check` sends nothing.
+
+    ```bash
+    keyden check httpbin DELETE /anything
+    ```
+
+    ```text
+    DELETE httpbin.org/anything  denied
+      denied by rule 'httpbin-deletes'
     ```
   </Step>
 
-  <Step title="Start keyden-server">
-    Set a test secret for the `static/` backend (`KEYDEN_STATIC_DEMO_API_KEY` maps to `static/demo/api-key`), an admin token, and your config paths:
+  <Step title="Run a command as the agent">
+    Anything after `--` runs without your keys. Here it is a shell command that reads from the API and keeps the response headers:
 
     ```bash
-    export KEYDEN_STATIC_DEMO_API_KEY="sk_live_never_shown_to_agent"
-    export KEYDEN_ADMIN_TOKEN="dev-admin-token"
-    export KEYDEN_POLICY_DIR="./policies"
-    export KEYDEN_SERVICES_FILE="./services.yaml"
-    export KEYDEN_PRINCIPAL_ID="agent:demo-bot"
-    export KEYDEN_PRINCIPAL_TYPE="agent"
-
-    ./target/release/keyden-server
+    keyden run -- sh -c 'curl -s -D headers.txt "$KEYDEN_PROXY_URL/p/httpbin/anything"'
     ```
 
-    Verify readiness in a second terminal:
-
-    ```bash
-    curl -s http://127.0.0.1:8400/readyz | jq
-    ```
+    httpbin echoes the request, so you can see that a key was sent. Keyden removed it from the reply:
 
     ```json
-    {
-      "status": "ready",
-      "policies": 1,
-      "services": 1,
-      "audit_log": "audit.jsonl",
-      "mtls": false
-    }
+    "Authorization": "[REDACTED]"
     ```
   </Step>
 
-  <Step title="Call an allowed endpoint and verify the signed receipt">
-    Route a standard HTTP request through `/p/httpbin/get` and capture the response headers:
+  <Step title="Approve a write">
+    Start a write. It waits.
 
     ```bash
-    curl -i -s http://127.0.0.1:8400/p/httpbin/get | tee /tmp/resp.txt
+    keyden run -- sh -c 'curl -s -H "Content-Type: application/json" -d "{\"amount\": 4200}" "$KEYDEN_PROXY_URL/p/httpbin/anything/refunds"'
     ```
 
-    Notice two things in the output:
-    1. `httpbin.org` received `Authorization: Bearer sk_live_never_shown_to_agent` — the caller never held the secret.
-    2. Keyden attached an `x-keyden-receipt` compact JWS header.
+    In a second terminal, run `keyden watch`. You see the method, address, headers, and body. Press `a`, then `y`. The first terminal continues, and that approval cannot be used again.
 
-    Verify the receipt cryptographically against Keyden's JWKS:
+    You can also use `keyden approvals` and `keyden approve`, or open the console with `keyden ui`.
+  </Step>
+
+  <Step title="Verify a receipt">
+    Take the receipt from the call you made earlier, and check it against the audit log:
 
     ```bash
-    RECEIPT=$(grep -i '^x-keyden-receipt:' /tmp/resp.txt | awk '{print $2}' | tr -d '\r')
-    KEYDEN_URL=http://127.0.0.1:8400 ./target/release/keyden receipt verify "$RECEIPT"
+    grep -i '^x-keyden-receipt' headers.txt | awk '{print $2}' | tr -d '\r\n' > receipt.jws
+    keyden receipt verify @receipt.jws --audit-log ~/.keyden/state/audit.jsonl
     ```
 
     ```text
     VALID keyden-action-v1 receipt
-      principal:    agent:demo-bot (Agent)
+      principal:    agent:local (Agent)
       service:      httpbin
-      secret_ref:   static/demo/api-key
-      request:      GET https://httpbin.org:443/get
-      request_hash: 9f41c8...
-      decision:     allow (rule=allow-reads)
-      upstream:     HTTP 200 (184ms)
-      audit_hash:   6b82e1...
+      secret_ref:   keychain/httpbin
+      request:      GET https://httpbin.org:443/anything
+      decision:     allow (rule=httpbin-reads)
+      upstream:     HTTP 200 (216ms)
+      audit chain: INTACT (11 events)
     ```
   </Step>
 
-  <Step title="Trigger a denied verb and a live exact-request approval">
-    `DELETE` is blocked immediately before touching upstream:
-
+  <Step title="Use a real agent">
     ```bash
-    curl -s -X DELETE http://127.0.0.1:8400/p/httpbin/anything | jq
-    # HTTP 403 PERMISSION_DENIED
+    keyden service add stripe
+    keyden run -- claude
     ```
 
-    `POST /p/httpbin/post` pauses live on the wire (up to `Prefer: wait=60` seconds) while opening a single-use approval bound to the exact SHA-256 of the request body:
-
-    ```bash
-    # Terminal A — blocks on the wire awaiting approval
-    curl -i -X POST http://127.0.0.1:8400/p/httpbin/post \
-      -H "Prefer: wait=60" \
-      -H "Content-Type: application/json" \
-      -d '{"action":"refund","amount":4200}'
-    ```
-
-    In Terminal B, inspect the pending queue as an approver with `role=lead` and approve the exact action:
-
-    ```bash
-    export KEYDEN_URL=http://127.0.0.1:8400
-    export KEYDEN_ADMIN_TOKEN=dev-admin-token
-
-    ./target/release/keyden approvals --queue --status pending
-    # apr_019...  pending  exact_request  static/demo/api-key  requester=agent:demo-bot
-    #     action: POST httpbin.org/post  body_sha256=8f1e2c...
-    #     request_hash: 4a90b3... (single-use)
-    ```
-
-    Once approved by an authenticated principal carrying `role: lead`, Terminal A wakes immediately, forwards the exact request to `httpbin.org`, burns the single-use approval, and returns `200 OK` with an `X-Keyden-Receipt` naming the approver.
+    `keyden guide` prints instructions you can give the agent. If something is off, `keyden doctor` says what is wrong and how to fix it.
   </Step>
 </Steps>
 
-## Where to go next
+## Next
 
 <Columns cols={2}>
-  <Card title="Service Aliases" icon="plug" href="/docs/gateway/service-aliases">
-    Configure headers, query params, Basic auth, path prefixes, and SDK routing.
+  <Card title="Running agents" icon="bot" href="/docs/agents">
+    What the agent sees, and what it is kept from.
   </Card>
-  <Card title="Live Approvals" icon="user-check" href="/docs/gateway/live-approvals">
-    Understand `Prefer: wait=N`, `X-Keyden-Approval-Id` replay, and M-of-N quorums.
-  </Card>
-  <Card title="mTLS & SPIFFE Identity" icon="badge-check" href="/docs/auth/mtls">
-    Issue workload certificates and lock down production authentication.
-  </Card>
-  <Card title="GitHub Actions & OIDC" icon="key" href="/docs/auth/oidc">
-    Authenticate CI/CD jobs and Kubernetes pods with zero stored secrets.
+  <Card title="Action policies" icon="list-filter" href="/docs/gateway/actions">
+    Change the starter policy to fit.
   </Card>
 </Columns>

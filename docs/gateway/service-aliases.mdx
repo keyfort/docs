@@ -1,22 +1,27 @@
 ---
-title: "Service Aliases"
-sidebarTitle: "Service Aliases"
-description: "Route unmodified SDKs and CLIs through Keyden with a single base-URL environment variable."
+title: "Services"
+sidebarTitle: "Services"
+description: "Give an API a name, a key, and an address that agents call."
 icon: "plug"
 ---
 
-Service aliases mount named upstream APIs under `/p/{service}/*`. Workloads and AI agents point their existing HTTP clients or vendor SDKs at Keyden instead of holding API keys directly.
+A service gives an API a short name. Agents call `/p/{service}/…`, and Keyden adds the key and forwards the call to the one address the service was made for.
 
 ```bash
-# Unmodified SDKs — no custom Keyden wrapper required
+keyden service add stripe
+keyden service add billing --upstream https://billing.example.com --header x-api-key
+```
+
+`keyden run` sets the address for each service, such as `STRIPE_API_BASE`. Without `keyden run`, set the SDK's base URL yourself:
+
+```bash
 export STRIPE_API_BASE="https://keyden.internal:8400/p/stripe"
-export GITHUB_API_URL="https://keyden.internal:8400/p/github"
 export OPENAI_BASE_URL="https://keyden.internal:8400/p/openai/v1"
 ```
 
-## Configuration (`KEYDEN_SERVICES_FILE`)
+## The services file
 
-Point `keyden-server` at a YAML registry file via `KEYDEN_SERVICES_FILE`. When unset, `/p/*` returns `404 Not Found` and existing endpoints continue unaffected.
+`keyden service add` writes `~/.keyden/services.yaml`. On a server, set `KEYDEN_SERVICES_FILE`. You can also write it by hand:
 
 ```yaml services.yaml
 services:
@@ -27,7 +32,7 @@ services:
       type: header
       name: Authorization
       template: "Bearer {secret}"
-    approval_wait_secs: 30
+    approval_wait_secs: 120
 
   - name: internal-billing
     upstream: https://billing.internal:8443/api
@@ -92,28 +97,45 @@ services:
       type: basic
     ```
   </Tab>
+  <Tab title="OAuth">
+    Keyden signs in, stores the tokens in your secret backend, and refreshes them. Define the provider under `oauth_providers` in the same file. See the [example](https://github.com/keyfort/keyden/blob/main/examples/oauth-providers.yaml).
+
+    ```yaml
+    credential:
+      type: oauth
+      provider: github
+    ```
+  </Tab>
+  <Tab title="Cookie or several headers">
+    `cookie` sends the secret as cookies. `headers` maps a JSON secret to several headers. `extra_headers` on the service adds fixed headers beside the credential.
+
+    ```yaml
+    credential:
+      type: cookie
+    ```
+  </Tab>
 </Tabs>
 
-## Request & response security invariants
+## What happens to a request
 
-Every `/p/{service}/*` call enforces strict isolation between the caller and upstream:
+1. **Paths** are normalized before policy sees them, and the API gets that same path. `/v1/%72efunds` is `/v1/refunds`. Traversal and encoded separators get `400`.
+2. **Tricks are refused** with `400`: method overrides such as `X-HTTP-Method-Override` or `_method`, and JSON bodies that repeat a key.
+3. **Headers.** `Authorization`, every `X-Keyden-*` header, and anything that collides with the credential are removed. The rest is forwarded.
+4. **Redirects** are never followed, because that could send the key somewhere else.
+5. **Addresses.** Private and loopback addresses are blocked unless the service sets `allow_private_ip: true`. Cloud metadata addresses are always blocked.
+6. **Size.** A request body can be 1 MiB. Replies are streamed, up to 256 MiB.
 
-1. **Registry validation at startup**: service names must match `[a-zA-Z0-9._-]`; upstream URLs must use `http` or `https`, cannot embed `user:pass@` credentials, and cannot contain query strings or fragments.
-2. **Path canonicalization**: incoming paths are canonicalized via `canonicalize_action_path` before policy matching and upstream dispatch. Raw or encoded traversal (`..`, `.`, `%2e`, `%2f`, `%5c`, `\`, `%00`) fails closed with `400 VALIDATION`.
-3. **Header & query isolation**: Keyden strips `Authorization`, hop-by-hop headers (RFC 9110 §7.6.1), `Host`, `Content-Length`, `Prefer`, `X-Keyden-Receipt`, `X-Keyden-Approval-Id`, and **any caller header or query param colliding with the injected credential**.
-4. **No redirects**: upstream redirects (`3xx`) are never followed by the broker (following a redirect could leak the injected credential to an untrusted host).
-5. **Bounded memory & metrics**: request bodies are capped at **1 MiB**; upstream responses **stream** through the credential scrubber (needles are redacted across chunk boundaries, total input capped at **256 MiB**) so large downloads never buffer in memory. Upstream timeout defaults to `30s` (`KEYDEN_PROXY_TIMEOUT_SECS`), and Prometheus path labels collapse `/p/{service}/...` to `/p/{service}` to prevent cardinality explosion.
-6. **Receipt anti-spoofing**: any `X-Keyden-Receipt` header returned by the upstream server is stripped before Keyden signs and attaches its own receipt.
-7. **Response scrubbing**: the injected secret and every rendered credential form (e.g. `Bearer sk_live_…`, query-param values) are redacted from upstream **response bodies and headers** before they reach the caller. An upstream that echoes the credential in an error message or reflection endpoint cannot exfiltrate it back to the agent. Redaction is literal byte matching (longest match first, minimum 8 bytes); when the body changes, `Content-Length` is dropped so clients re-frame.
-8. **Global egress allowlist**: a top-level `egress.allow` list in your policy files constrains **every** proxied upstream host regardless of which rule allowed the secret (see [Policy Language](/docs/policy-language)). Violations return `403` plus a signed `deny_egress` receipt.
+## What happens to the reply
 
-## Inspecting configured services
+The injected key is removed from the body and headers, also when it is base64, URL-encoded, or JSON-escaped, and also when it is split across chunks. This is a safety net for APIs that echo a request. It cannot recognize a key that an API changed in some other way.
 
-Administrators can list active service mounts via `GET /admin/v1/services` (requires `X-Admin-Token`). Responses return mount metadata and `secret_ref` names only — never secret material:
+## Listing services
+
+Use `keyden service list`, or the API. Neither returns a key.
 
 ```bash
-curl -s http://127.0.0.1:8400/admin/v1/services \
-  -H "X-Admin-Token: $KEYDEN_ADMIN_TOKEN" | jq
+curl -s https://keyden.internal:8400/admin/v1/services \
+  -H "Authorization: Bearer $KEYDEN_TOKEN" | jq
 ```
 
 ```json
@@ -127,7 +149,7 @@ curl -s http://127.0.0.1:8400/admin/v1/services \
       "upstream": "https://api.stripe.com:443",
       "secret_ref": "aws-sm/prod/stripe-secret-key",
       "credential_type": "header",
-      "approval_wait_secs": 30
+      "approval_wait_secs": 120
     }
   ],
   "has_more": false

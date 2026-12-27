@@ -3,7 +3,7 @@
   "theme": "aspen",
   "version": 2,
   "name": "Keyden",
-  "description": "Action-bound credential firewall for workloads and autonomous AI agents — zero raw credentials, request-bound live approvals, and Ed25519-signed receipts.",
+  "description": "Let agents use production APIs without giving them the keys. Approve each exact change, and prove it afterwards.",
   "colors": {
     "primary": "#245447",
     "light": "#D8ED92",
@@ -48,7 +48,14 @@
     "dark": "/docs/logo/dark.svg"
   },
   "contextual": {
-    "options": ["copy", "view", "chatgpt", "claude", "cursor", "mcp"]
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "cursor",
+      "mcp"
+    ]
   },
   "navigation": {
     "tabs": [
@@ -62,17 +69,20 @@
             "pages": [
               "docs/introduction",
               "docs/quickstart",
+              "docs/agents",
+              "docs/limits",
               "docs/concepts"
             ]
           },
           {
-            "group": "Action-Bound Gateway",
+            "group": "Services and Approvals",
             "icon": "shield-check",
             "pages": [
               "docs/gateway/service-aliases",
               "docs/gateway/actions",
               "docs/gateway/live-approvals",
-              "docs/gateway/receipts"
+              "docs/gateway/receipts",
+              "docs/mcp"
             ]
           },
           {
@@ -162,37 +172,93 @@
       {
         "header": "Product",
         "items": [
-          { "label": "Introduction", "href": "/docs/introduction" },
-          { "label": "Quickstart", "href": "/docs/quickstart" },
-          { "label": "Core Concepts", "href": "/docs/concepts" },
-          { "label": "Deployment", "href": "/docs/deployment" }
+          {
+            "label": "Introduction",
+            "href": "/docs/introduction"
+          },
+          {
+            "label": "Quickstart",
+            "href": "/docs/quickstart"
+          },
+          {
+            "label": "Running Agents",
+            "href": "/docs/agents"
+          },
+          {
+            "label": "Limits",
+            "href": "/docs/limits"
+          },
+          {
+            "label": "Core Concepts",
+            "href": "/docs/concepts"
+          },
+          {
+            "label": "Deployment",
+            "href": "/docs/deployment"
+          }
         ]
       },
       {
-        "header": "Action-Bound Gateway",
+        "header": "Services and Approvals",
         "items": [
-          { "label": "Service Aliases", "href": "/docs/gateway/service-aliases" },
-          { "label": "Action Policies", "href": "/docs/gateway/actions" },
-          { "label": "Live Approvals", "href": "/docs/gateway/live-approvals" },
-          { "label": "Signed Receipts", "href": "/docs/gateway/receipts" }
+          {
+            "label": "Services",
+            "href": "/docs/gateway/service-aliases"
+          },
+          {
+            "label": "Action Policies",
+            "href": "/docs/gateway/actions"
+          },
+          {
+            "label": "Approvals",
+            "href": "/docs/gateway/live-approvals"
+          },
+          {
+            "label": "Signed Receipts",
+            "href": "/docs/gateway/receipts"
+          }
         ]
       },
       {
         "header": "Developers",
         "items": [
-          { "label": "API Reference", "href": "/docs/api-reference/overview" },
-          { "label": "CLI Reference", "href": "/docs/cli" },
-          { "label": "SDKs", "href": "/docs/sdks" },
-          { "label": "Policy Language", "href": "/docs/policy-language" }
+          {
+            "label": "API Reference",
+            "href": "/docs/api-reference/overview"
+          },
+          {
+            "label": "CLI Reference",
+            "href": "/docs/cli"
+          },
+          {
+            "label": "SDKs",
+            "href": "/docs/sdks"
+          },
+          {
+            "label": "Policy Language",
+            "href": "/docs/policy-language"
+          }
         ]
       },
       {
         "header": "Security & Operations",
         "items": [
-          { "label": "mTLS & SPIFFE", "href": "/docs/auth/mtls" },
-          { "label": "OIDC & GitHub", "href": "/docs/auth/oidc" },
-          { "label": "Audit & Webhooks", "href": "/docs/audit-webhooks" },
-          { "label": "GitHub", "href": "https://github.com/keyfort/keyden" }
+          {
+            "label": "mTLS & SPIFFE",
+            "href": "/docs/auth/mtls"
+          },
+          {
+            "label": "OIDC & GitHub",
+            "href": "/docs/auth/oidc"
+          },
+          {
+            "label": "Audit & Webhooks",
+            "href": "/docs/audit-webhooks"
+          },
+          {
+            "label": "GitHub",
+            "href": "https://github.com/keyfort/keyden"
+          }
         ]
       }
     ]
