@@ -1,43 +1,45 @@
 ---
-title: "TypeScript & Rust SDKs"
-sidebarTitle: "SDKs"
-description: "First-party zero-dependency TypeScript client and native Rust SDK."
+title: "SDKs"
+description: "Call services through the broker from code, and handle approvals and errors."
 icon: "code"
 ---
 
-For standard HTTP APIs, we recommend routing existing vendor SDKs through [Service Aliases (`/p/{service}/*`)](/docs/gateway/service-aliases) so you write zero Keyden-specific boilerplate. When your application needs programmatic secret injection, OIDC exchange, or explicit proxy calls, use the official TypeScript or Rust SDKs.
+You usually do not need an SDK. Point the vendor's own SDK at [a service address](/docs/services) and it works as it is. Use these when you want Keyden's own calls from code.
 
-## TypeScript SDK (`sdks/typescript`)
+Both are in the [repository](https://github.com/keyfort/keyden). From Python or another language, use the vendor's SDK with a service address, or call the [HTTP API](/docs/api-reference/overview).
 
-Zero runtime dependencies — uses native `fetch` (Node ≥ 18, Deno, Bun, Cloudflare Workers, browsers). Every `POST` automatically attaches a fresh `Idempotency-Key`.
+## TypeScript
+
+`sdks/typescript` has no runtime dependencies and uses the built-in `fetch` (Node 18 or later).
 
 ```ts
-import { KeydenClient, exchangeGithubOidc, exchangeOidcToken } from "keyden";
+import { KeydenClient, exchangeOidcToken } from "keyden";
 
-// Bootstrap from Kubernetes projected ServiceAccount token or GitHub OIDC
-const { access_token } = await exchangeOidcToken(
-  saToken,
-  "https://keyden.internal:8400",
-);
-
+const { access_token } = await exchangeOidcToken(oidcToken, "https://keyden.internal:8400");
 const keyden = new KeydenClient("https://keyden.internal:8400", access_token);
 
-// Inspect resolved identity
-const { principal } = await keyden.whoami();
+// Resolves to the API's own response, whatever its status.
+// Waits up to 150 seconds, so that a person has time to approve.
+const res = await keyden.call("stripe", "/v1/refunds", {
+  method: "POST",
+  body: { charge: "ch_123", amount: 4200 },
+});
+const receipt = res.headers.get("x-keyden-receipt");
 
-// Fetch a secret (audited; never cached broker-side)
-const secret = await keyden.inject("aws-sm/prod/api/key");
-
-// Paginate secret metadata (never returns values)
-for await (const meta of keyden.listAll("aws-sm/prod/")) {
-  console.log(meta.name, meta.last_rotated_at);
-}
+const me = await keyden.whoami();
+for await (const secret of keyden.listAll("aws-sm/prod/")) console.log(secret.name);
 ```
 
-### Handling errors
+Keyden's own endpoints throw a `KeydenError` with `status`, `code`, `requestId`, and `details`. `call` does not throw on an HTTP error, because the status may come from the API. Check for a body with `error.code`, such as `APPROVAL_REQUIRED`.
 
-Non-2xx responses throw a typed `KeydenError` exposing `status`, `code` (`PERMISSION_DENIED`, `APPROVAL_REQUIRED`, `TOKEN_EXPIRED`, `RATE_LIMITED`, …), `requestId`, and `details` (including `approval_id` and `request_hash` for exact-request approvals).
+## Rust
 
-## Rust SDK (`crates/keyden-sdk`)
+`crates/keyden-sdk`:
 
-Add `keyden-sdk` from the workspace to call Keyden natively over mTLS or bearer JWT from Rust services and agents, and import `keyden_core::token::verify_receipt_with_jwks` to verify `X-Keyden-Receipt` JWS headers offline in your own services.
+```rust
+let resp = client
+    .call("stripe", reqwest::Method::POST, "/v1/refunds", Some(&body))
+    .await?;
+```
+
+To verify receipts in your own service, use `keyden_core::token::verify_receipt_with_jwks`.

@@ -1,0 +1,40 @@
+---
+title: "Security Model"
+description: "What Keyden protects, how, and what is outside its control."
+icon: "shield"
+---
+
+An agent acts on text that it reads, so assume that someone can trick it. Keyden limits what a tricked agent can do with your APIs.
+
+## What Keyden protects against
+
+| Risk | What happens |
+| --- | --- |
+| The agent leaks its environment | It holds a placeholder and a session token that ends with the command. The keys are not there |
+| The agent calls something it should not | Your rules decide. A call that no rule allows is refused |
+| The agent changes a request after you approved it | The approval no longer fits, and the call waits again |
+| The agent approves its own request | It is a different caller from the operator, and `keyden run` keeps it away from the operator's credential |
+| An API sends the key back | Keyden removes it from the reply, also when it is base64, URL-encoded, or JSON-escaped |
+| A request is disguised to avoid a rule | Paths are normalized first, rules that restrict match other spellings too, and method overrides and repeated JSON keys are refused |
+| A key is sent to the wrong place | It only goes to its service's address. Redirects are not followed. Private addresses are blocked unless you allow them, and cloud metadata always is |
+| A web page or another program calls the local broker | Every call needs a credential, and requests with an unknown host name are refused |
+| Something happens without a record | If the audit log cannot be written, calls are refused |
+
+## What is outside its control
+
+- **Your other files.** Keyden is not a sandbox. The agent runs as you and can read and change what you can, apart from `~/.keyden`. For agents you do not trust, use a sandbox or a container as well.
+- **Calls that do not go through it.** That includes tools with a fixed address, and tools that have a login of their own.
+- **What an API does with an allowed call.** If a read has side effects, Keyden does not know.
+- **The desktop keyring on Linux.** Any program you run can ask it for keys. If that matters, keep keys in AWS Secrets Manager or Vault, with credentials that only the broker has.
+- **The machine itself.** Someone who controls the broker's machine can read a key from memory while a call is made, and can rebuild the audit log. [Export events](/docs/audit) to another system.
+- **`keyden run --secret` and `keyden get`.** These hand out the real secret. They only work where a rule allows it.
+
+## Isolation in `keyden run`
+
+The command cannot read `~/.keyden`. macOS uses its built-in sandbox, which also hides the broker program, because the keychain trusts it. Linux uses bubblewrap, and `keyden run` says so when it is not installed.
+
+This is a guard rail. A program can still change files that run outside it later, such as your shell's startup scripts.
+
+## More
+
+The [threat model](https://github.com/keyfort/keyden/blob/main/docs/THREAT-MODEL.md) in the repository has the full list. To report a vulnerability, follow the [security policy](https://github.com/keyfort/keyden/blob/main/SECURITY.md).

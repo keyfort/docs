@@ -1,0 +1,72 @@
+---
+title: "Troubleshooting"
+description: "Common errors, what they mean, and how to fix them."
+icon: "life-buoy"
+---
+
+Start with `keyden doctor`. It checks the installation, the policies, and each service's key, and tells you what to do. `keyden logs` shows the broker's log.
+
+## The broker
+
+<AccordionGroup>
+  <Accordion title="no Keyden broker is answering">
+    Start it with `keyden start`. For a broker on another machine, pass `--url` or set `KEYDEN_URL`.
+  </Accordion>
+  <Accordion title="port 8400 is in use by another program">
+    Choose another port with `keyden start --port 8401`. Other commands find it on their own.
+  </Accordion>
+  <Accordion title="the program at … did not prove that it is your broker">
+    Something else is listening there, or the broker is an older version. Run `keyden stop` and `keyden start`. If the broker belongs to someone else, set `KEYDEN_TOKEN`.
+  </Accordion>
+  <Accordion title="unexpected Host header">
+    You reach a local broker through a tunnel or proxy. Add the host name to `KEYDEN_ALLOWED_HOSTS` and restart it.
+  </Accordion>
+</AccordionGroup>
+
+## Calls
+
+<AccordionGroup>
+  <Accordion title="PERMISSION_DENIED">
+    No rule allows the call, or a rule denies it. See which one with `keyden check stripe POST /v1/refunds`, and change it with `keyden policy edit service-stripe.yaml`.
+  </Accordion>
+  <Accordion title="APPROVAL_REQUIRED">
+    Nobody decided within the wait. Approve it, then send the same request again with the `X-Keyden-Approval-Id` header from the error.
+  </Accordion>
+  <Accordion title="APPROVAL_INVALID">
+    The request is not the one that was approved, or the approval was used already. Send it without the header to ask again.
+  </Accordion>
+  <Accordion title="VALIDATION: method override, or a repeated key">
+    Keyden refuses requests that it and the API could read differently. Send the real method, and each JSON key once.
+  </Accordion>
+  <Accordion title="AUDIT_UNAVAILABLE">
+    The broker cannot write its audit log, so it refuses everything. Check for a full disk and the permissions of `~/.keyden/state`.
+  </Accordion>
+  <Accordion title="The client gives up before I can approve">
+    Many clients time out after 30 or 60 seconds, and Keyden waits up to 120. Raise the client's timeout, or send `Prefer: wait=0` and repeat the request after it is approved.
+  </Accordion>
+</AccordionGroup>
+
+## Agents
+
+<AccordionGroup>
+  <Accordion title="The tool says that it has no key, or its key is invalid">
+    It is probably calling the API's own address. Set its base URL to the service's address, such as `$STRIPE_API_BASE`. Tools with a fixed address, such as `gh`, cannot use Keyden yet.
+  </Accordion>
+  <Accordion title="Operation not permitted, or a sandbox error on macOS">
+    The tool starts a sandbox of its own, which does not work inside another one. Run it with `keyden run --no-isolation`. It can then read `~/.keyden`.
+  </Accordion>
+  <Accordion title="The agent misses a variable">
+    `keyden run` removes variables that look like credentials. Keep one with `--keep-env NAME`.
+  </Accordion>
+</AccordionGroup>
+
+## Keys
+
+<AccordionGroup>
+  <Accordion title="macOS keeps asking about the keychain">
+    Choose **Always Allow**. The question returns after an upgrade, because the program changed.
+  </Accordion>
+  <Accordion title="A service is not connected">
+    Its OAuth sign-in is missing or has ended. Run `keyden oauth connect NAME --open`.
+  </Accordion>
+</AccordionGroup>

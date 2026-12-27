@@ -1,85 +1,82 @@
 ---
-title: "Secrets & JSON Proxy"
-sidebarTitle: "Secrets & Proxy"
-description: "Brokered secret injection (/v1/inject), metadata listing (/v1/list), and explicit JSON proxy (/v1/proxy)."
+title: "Secrets & Sessions"
+sidebarTitle: "Secrets & Sessions"
+description: "Agent sessions, policy checks, and the endpoints that return a secret or its name."
 icon: "shield"
+---
+
+To call an API without seeing its key, use a [service](/docs/api-reference/service-gateway).
+
+## `POST /v1/sessions`
+
+Starts an agent session. `keyden run` does this for you. The returned `kd_sess_` token can call services, describe its own session, and check a call. It can do nothing else.
+
+<ParamField header="Idempotency-Key" type="string" required>
+  Repeating a key returns `409`, because the token is only shown once.
+</ParamField>
+<ParamField body="services" type="array">
+  Services the session may use. All of them when empty.
+</ParamField>
+<ParamField body="ttl" type="string" default="1h">
+  Such as `30m`. At most 8 hours.
+</ParamField>
+<ParamField body="label" type="string">
+  A name for the console and the audit log.
+</ParamField>
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /v1/sessions` | List sessions you started |
+| `GET`, `PATCH`, `DELETE /v1/sessions/{id}` | Show one, change its label or end, or end it |
+| `POST /v1/sessions/{id}/pause`, `/resume` | Pause and resume |
+| `DELETE /v1/sessions/{id}/services/{service}` | Take a service away. One cannot be added |
+| `GET /v1/sessions/me`, `/me/services` | For the session itself |
+
+Operators have the same under `/admin/v1/sessions`, for every session.
+
+---
+
+## `POST /v1/check`
+
+Says what policy would do with a call, without sending it.
+
+```json
+{ "service": "stripe", "method": "POST", "path": "/v1/refunds", "body": { "amount": 500 } }
+```
+
+`decision` in the answer is `allow`, `deny`, or `require_approval`.
+
 ---
 
 ## `POST /v1/inject`
 
-Evaluates policy for `Operation::Read` + `Delivery::Inject`, fetches the secret from the target backend, audits the access, and returns the value. Requires `Idempotency-Key` (responses are never cached broker-side).
+Returns a secret's value, where policy allows `delivery: inject`. The caller then holds the secret, so prefer a service.
 
 <ParamField header="Idempotency-Key" type="string" required>
-  Client-generated key (≤ 255 characters).
+  At most 255 characters. The answer is never cached.
 </ParamField>
 <ParamField body="secret_ref" type="string" required>
-  Canonical secret reference (`backend/path` or `backend/path#version`).
+  `backend/path` or `backend/path#version`.
 </ParamField>
 <ParamField body="format" type="string" default="json">
-  Response representation: `json`, `raw`, or `env`.
+  `json`, `raw`, or `env`.
 </ParamField>
 
 ---
 
 ## `POST /v1/list`
 
-Lists secret metadata under a prefix (`Operation::List`). **Never returns secret values.** Requires `Idempotency-Key`.
+Lists secret names under a prefix. Never returns a value.
 
 <ParamField header="Idempotency-Key" type="string" required>
-  Client-generated key (≤ 255 characters).
+  At most 255 characters.
 </ParamField>
 <ParamField body="prefix" type="string" required>
-  Backend and path prefix (e.g. `aws-sm/prod/`).
+  Such as `aws-sm/prod/`.
 </ParamField>
 <ParamField body="limit" type="integer" default="25">
-  Page size (1–100).
+  1 to 100.
 </ParamField>
 <ParamField body="starting_after" type="string">
-  Cursor from previous page's `next_cursor`.
+  `next_cursor` from the previous page.
 </ParamField>
-
----
-
-## `POST /v1/proxy`
-
-Attaches a backend credential to an explicit upstream HTTP request and forwards it on the caller's behalf (`Delivery::Proxy`). Enforces `access.actions`, `access.upstreams`, path canonicalization, credential header/query stripping, no redirects, `1 MiB` req/resp caps, and returns an `X-Keyden-Receipt` header.
-
-<ParamField header="Idempotency-Key" type="string" required>
-  Client-generated key (≤ 255 characters).
-</ParamField>
-<ParamField body="secret_ref" type="string" required>
-  Backend secret reference injected into the upstream request.
-</ParamField>
-<ParamField body="method" type="string" default="GET">
-  HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`).
-</ParamField>
-<ParamField body="upstream" type="object" required>
-  Upstream target: `{ scheme, host, port?, path?, credential }`.
-</ParamField>
-<ParamField body="headers" type="object">
-  Optional caller headers (hop-by-hop, `Authorization`, `X-Keyden-*`, and colliding credential headers are stripped).
-</ParamField>
-<ParamField body="body" type="string">
-  Optional UTF-8 request body (≤ 1 MiB).
-</ParamField>
-
-```bash
-curl -i -X POST https://keyden.internal:8400/v1/proxy \
-  -H "Authorization: Bearer $KEYDEN_TOKEN" \
-  -H "Idempotency-Key: req-01" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "secret_ref": "aws-sm/prod/stripe-secret-key",
-    "method": "GET",
-    "upstream": {
-      "scheme": "https",
-      "host": "api.stripe.com",
-      "path": "/v1/customers/cus_123",
-      "credential": {
-        "type": "header",
-        "name": "Authorization",
-        "template": "Bearer {secret}"
-      }
-    }
-  }'
-```

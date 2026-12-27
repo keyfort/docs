@@ -1,90 +1,112 @@
 ---
 title: "CLI Reference"
-description: "Complete command reference for the keyden CLI binary."
+description: "Every keyden command, grouped by what you are trying to do."
 icon: "terminal"
 ---
 
-The `keyden` CLI supports both local offline tooling (policy linting/testing, CA management, audit verification, offline receipt verification) and broker-backed operations via `--url` / `KEYDEN_URL`.
+Run `keyden --help` for the list, and `keyden COMMAND --help` for details. Every command accepts `--json` for scripts and `--url` for a broker other than the local one.
 
-## Global flags & environment
+## Set up
 
-| Flag | Environment | Purpose |
-| --- | --- | --- |
-| `--url <URL>` | `KEYDEN_URL` | Broker base URL (e.g. `https://keyden.internal:8400`). |
-| `--policy-dir <DIR>` | `KEYDEN_POLICY_DIR` | Policy directory for local `policy lint` / `policy test`. |
-| — | `KEYDEN_TOKEN` | Bearer JWT (fallback when mTLS certs are not set). |
-| — | `KEYDEN_TLS_CA`, `KEYDEN_TLS_CERT`, `KEYDEN_TLS_KEY` | mTLS client authentication files. |
-| — | `KEYDEN_ADMIN_TOKEN` | Admin token for queue, approve/deny, explain, audit, webhooks, kill switch. |
+| Command | What it does |
+| --- | --- |
+| `keyden start` | Start the broker, creating `~/.keyden` on first use. `--port` and `--foreground` are optional |
+| `keyden stop`, `status`, `logs` | Stop it, see what is waiting, read its log |
+| `keyden ui` | Open the console, already signed in |
+| `keyden doctor` | Check the installation and explain how to fix problems |
 
-## Data plane & execution
+## Services and policy
 
 ```bash
-# Inspect your resolved identity
-keyden whoami
+keyden service add stripe                          # a built-in app
+keyden service add github --oauth                  # sign in instead of a key
+keyden service add billing --upstream https://billing.example.com --header x-api-key
+op read op://prod/stripe/key | keyden service add stripe --key-stdin --yes
+keyden service list
+keyden service set-key stripe
+keyden service remove stripe --delete-key
 
-# Fetch a secret or list metadata
-keyden get aws-sm/prod/api-key
-keyden list aws-sm/prod/
-
-# Inject brokered secrets as env vars for a child process (zero secrets on disk)
-keyden run --secret aws-sm/prod/db-url=DATABASE_URL -- ./migrate
-
-# Exchange GitHub Actions OIDC token for a Keyden JWT
-KEYDEN_TOKEN="$(keyden auth github --audience keyden)"
+keyden policy list
+keyden policy edit service-stripe.yaml             # opens $EDITOR, activates it once valid
+keyden policy lint ./policies                      # needs no broker
+keyden policy test ./policies --principal-id agent:local --principal-type agent \
+  --secret keychain/stripe --delivery proxy --action "POST api.stripe.com/v1/refunds"
 ```
 
-## Action receipts (`X-Keyden-Receipt`)
+A key is typed at a hidden prompt or piped in. It is never an argument, so it stays out of your shell history.
+
+## Run agents
 
 ```bash
-# Offline verification against a saved JWKS file (air-gapped)
-keyden receipt verify @receipt.jws --jwks ./keyden-jwks.json
-
-# Verify from stdin or raw JWS against $KEYDEN_URL/.well-known/jwks.json
-echo "$RECEIPT_JWS" | keyden receipt verify - --json
+keyden run -- claude
+keyden check stripe POST /v1/refunds --body '{"amount": 500}'
+keyden sessions list
+keyden guide
 ```
 
-## Approvals
+`check` sends nothing. It exits 5 when the call would be denied. See [Running agents](/docs/agents).
+
+## Approve and verify
 
 ```bash
-# Request a secret-scoped approval
-keyden request aws-sm/prod/api-key --reason "incident #412" --ttl 30m
-
-# View your approvals or the admin approver queue (shows bound_request + request_hash)
-keyden approvals --status pending
-keyden approvals --queue --status pending
-
-# Vote on a pending request
-keyden approve apr_019... --note "verified refund amount"
-keyden deny apr_019... --note "unexpected destination"
+keyden watch                       # full screen: decide requests as they arrive
+keyden approvals                   # list what is waiting
+keyden approve 185c8806            # the end of an id is enough
+keyden deny 185c8806 --note "wrong customer"
+keyden audit verify
+keyden audit query --principal agent:local --since 2h
+keyden receipt verify @receipt.jws --audit-log ~/.keyden/state/audit.jsonl
 ```
 
-## Policy, audit, CA & emergency controls
+`approve` and `deny` ask for confirmation. Scripts pass `--yes`.
+
+## Incident response
 
 ```bash
-# Local lint and action dry-run
-keyden policy lint ./policies
-keyden policy test \
-  --principal-id agent:support-bot --principal-type agent \
-  --attr team=support --secret aws-sm/prod/stripe-secret-key \
-  --delivery proxy --action "POST api.stripe.com/v1/refunds"
-
-# Remote broker dry-run trace
-keyden explain agent:support-bot aws-sm/prod/stripe-secret-key \
-  --principal-type agent --attr team=support \
-  --delivery proxy --action "POST api.stripe.com/v1/refunds"
-
-# Audit verification & query
-keyden audit verify ./audit.jsonl
-keyden audit verify-remote
-keyden audit query --principal-id agent:support-bot --since 2h
-
-# Kill switch & break-glass
 keyden principal disable agent:support-bot
 keyden revoke aws-sm/prod/leaked-key --target-type secret_ref --reason "rotated"
-keyden breakglass oncall:alice aws-sm/prod/db --ttl 1h \
-  --justification "sev-1 outage" --second-approver oncall:bob
-
-# Local PKI CA bootstrap
-keyden ca init --out ./certs
-keyden ca issue --ca-dir ./certs --cn bot --spiffe spiffe://keyden.dev/ns/agents/sa/bot --out ./certs/bot
+keyden explain agent:support-bot aws-sm/prod/stripe --principal-type agent \
+  --delivery proxy --action "POST api.stripe.com/v1/refunds"
 ```
+
+Emergency access takes two operators, each signed in as themselves:
+
+```bash
+keyden breakglass request oncall:alice aws-sm/prod/db --justification "INC-901"
+keyden breakglass confirm REQUEST_ID     # a different operator, within 15 minutes
+```
+
+## Servers and CI
+
+| Command | What it does |
+| --- | --- |
+| `keyden auth github` | Exchange a GitHub Actions identity for a Keyden token |
+| `keyden whoami` | Show the identity this terminal uses |
+| `keyden webhook add URL --events NAME` | Register a webhook. Prints its signing secret once |
+| `keyden ca init`, `keyden ca issue NAME` | Create certificates for development |
+| `keyden get REF`, `keyden list PREFIX` | Print a secret or list names, where policy allows it |
+| `keyden request REF --reason TEXT` | Ask for a time-boxed grant on a secret |
+| `keyden completions SHELL` | Print a completion script |
+
+## Environment
+
+| Variable | Purpose |
+| --- | --- |
+| `KEYDEN_URL` | Broker address, the same as `--url` |
+| `KEYDEN_HOME` | Local files. Default `~/.keyden` |
+| `KEYDEN_TOKEN` | Broker token for a remote broker |
+| `KEYDEN_TLS_CA`, `KEYDEN_TLS_CERT`, `KEYDEN_TLS_KEY` | Client certificate |
+| `KEYDEN_ADMIN_TOKEN` | Shared admin token, for brokers that use one |
+
+On the machine where `keyden start` ran, you need none of these. The CLI uses the credentials in `~/.keyden`, and only after the broker proves that it knows them.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 1 | Something failed |
+| 3 | The broker is not reachable |
+| 4 | The credential is missing, wrong, or not allowed to do this |
+| 5 | Policy would deny the call (`keyden check`) |
+
+`keyden run` exits with the status of the command it ran.

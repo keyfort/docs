@@ -1,0 +1,178 @@
+---
+title: "Services"
+sidebarTitle: "Services"
+description: "Give an API a name, a key, and an address that agents call."
+icon: "plug"
+---
+
+A service gives an API a short name. Agents call `/p/{service}/…`, and Keyden adds the key and forwards the call to the one address the service was made for.
+
+```bash
+keyden service add stripe
+keyden service add billing --upstream https://billing.example.com --header x-api-key
+```
+
+The key is typed at a hidden prompt, or piped in with `--key-stdin`. If it is in AWS or Vault already, pass its name with `--secret-ref` instead.
+
+## Built-in apps
+
+For these, Keyden knows the address and where the key goes:
+
+| App | Connect with |
+| --- | --- |
+| Stripe, OpenAI, Anthropic | An API key |
+| GitHub, Google, Slack, Notion, Linear | An API key, or OAuth with `--oauth` |
+
+For OAuth, create an app with the provider and set its client id and secret where the broker runs, such as `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`. Then:
+
+```bash
+keyden service add github --oauth
+keyden oauth connect github --open
+```
+
+Any other HTTPS API works with `--upstream`.
+
+## Addresses
+
+`keyden run` sets the address for each service, such as `STRIPE_API_BASE`. Without `keyden run`, set the SDK's base URL yourself:
+
+```bash
+export STRIPE_API_BASE="https://keyden.internal:8400/p/stripe"
+export OPENAI_BASE_URL="https://keyden.internal:8400/p/openai/v1"
+```
+
+## The services file
+
+`keyden service add` writes `~/.keyden/services.yaml`. On a server, set `KEYDEN_SERVICES_FILE`. You can also write it by hand:
+
+```yaml services.yaml
+services:
+  - name: stripe
+    upstream: https://api.stripe.com
+    secret_ref: aws-sm/prod/stripe-secret-key
+    credential:
+      type: header
+      name: Authorization
+      template: "Bearer {secret}"
+    approval_wait_secs: 120
+
+  - name: internal-billing
+    upstream: https://billing.internal:8443/api
+    secret_ref: vault/secret/data/billing/basic
+    credential:
+      type: basic
+    approval_wait_secs: 60
+
+  - name: maps
+    upstream: https://maps.example.com
+    secret_ref: aws-sm/prod/maps-key
+    credential:
+      type: query
+      name: api_key
+      template: "{secret}"
+
+  - name: billing-mtls
+    upstream: https://billing.internal:8443/api
+    secret_ref: vault/secret/data/billing/token
+    credential:
+      type: header
+      name: X-Service-Token
+      template: "{secret}"
+    # Optional: the client certificate Keyden shows to this API (PEM files)
+    client_cert: /etc/keyden/certs/billing-client.crt
+    client_key: /etc/keyden/certs/billing-client.key
+```
+
+<Warning>
+  Keep this file outside the policy folder. Every YAML file in there is read as a policy.
+</Warning>
+
+## How the key is sent
+
+<Tabs>
+  <Tab title="Header">
+    Puts the key in a header. `{secret}` stands for the key.
+
+    ```yaml
+    credential:
+      type: header
+      name: Authorization
+      template: "Bearer {secret}"
+    ```
+  </Tab>
+  <Tab title="Query parameter">
+    Puts the key in the URL. A parameter of the same name from the caller is removed.
+
+    ```yaml
+    credential:
+      type: query
+      name: api_key
+      template: "{secret}"
+    ```
+  </Tab>
+  <Tab title="HTTP Basic">
+    The secret is JSON: `{"username": "...", "password": "..."}`.
+
+    ```yaml
+    credential:
+      type: basic
+    ```
+  </Tab>
+  <Tab title="OAuth">
+    Keyden signs in, stores the tokens in your secret store, and refreshes them. Define the provider under `oauth_providers` in the same file. See the [example](https://github.com/keyfort/keyden/blob/main/examples/oauth-providers.yaml).
+
+    ```yaml
+    credential:
+      type: oauth
+      provider: github
+    ```
+  </Tab>
+  <Tab title="Cookie or several headers">
+    `cookie` sends the secret as cookies. `headers` maps a JSON secret to several headers. `extra_headers` on the service adds fixed headers beside the credential.
+
+    ```yaml
+    credential:
+      type: cookie
+    ```
+  </Tab>
+</Tabs>
+
+## What happens to a request
+
+1. **Paths** are normalized before policy sees them, and the API gets that same path. `/v1/%72efunds` is `/v1/refunds`. Traversal and encoded separators get `400`.
+2. **Tricks are refused** with `400`: method overrides such as `X-HTTP-Method-Override` or `_method`, and JSON bodies that repeat a key.
+3. **Headers.** `Authorization`, every `X-Keyden-*` header, and anything that collides with the credential are removed. The rest is forwarded.
+4. **Redirects** are never followed, because that could send the key somewhere else.
+5. **Addresses.** Private and loopback addresses are blocked unless the service sets `allow_private_ip: true`. Cloud metadata addresses are always blocked.
+6. **Size.** A request body can be 1 MiB. Replies are streamed, up to 256 MiB.
+
+## What happens to the reply
+
+The injected key is removed from the body and headers, also when it is base64, URL-encoded, or JSON-escaped, and also when it is split across chunks. This is a safety net for APIs that echo a request. It cannot recognize a key that an API changed in some other way.
+
+## Listing services
+
+Use `keyden service list`, or the API. Neither returns a key.
+
+```bash
+curl -s https://keyden.internal:8400/admin/v1/services \
+  -H "Authorization: Bearer $KEYDEN_TOKEN" | jq
+```
+
+```json
+{
+  "object": "list",
+  "data": [
+    {
+      "object": "service",
+      "name": "stripe",
+      "mount": "/p/stripe",
+      "upstream": "https://api.stripe.com:443",
+      "secret_ref": "aws-sm/prod/stripe-secret-key",
+      "credential_type": "header",
+      "approval_wait_secs": 120
+    }
+  ],
+  "has_more": false
+}
+```

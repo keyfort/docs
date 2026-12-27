@@ -1,0 +1,129 @@
+---
+title: "Receipts"
+description: "Prove who did what, which rule allowed it, and who approved it."
+icon: "file-check"
+---
+
+Every call to a service returns a signed receipt in the `X-Keyden-Receipt` header. Anyone with the broker's public key can check it, without access to the broker.
+
+It says:
+
+- who made the call
+- which service and secret it used, and which rule applied
+- the method, address, and status, and fingerprints of the query and body
+- who approved it, and when
+- which entry in the audit log it belongs to
+
+It never contains a key, or the content of a request or reply. The reply's content is not covered, only its status.
+
+## Verify one
+
+```bash
+keyden receipt verify @receipt.jws --audit-log ~/.keyden/state/audit.jsonl
+```
+
+## Format
+
+A receipt is a compact JWS, signed with Ed25519. Its header:
+
+```json
+{
+  "alg": "EdDSA",
+  "typ": "keyden-receipt",
+  "kid": "keyden-9a7f3c1e..."
+}
+```
+
+Its payload:
+
+```json
+{
+  "iss": "keyden",
+  "aud": "keyden-receipt",
+  "iat": 1766335200,
+  "jti": "01948b12-...",
+  "receipt": "keyden-action-v1",
+  "principal": {
+    "id": "agent:support-bot",
+    "type": "Agent"
+  },
+  "service": "stripe",
+  "secret_ref": "aws-sm/prod/stripe-secret-key",
+  "request": {
+    "method": "POST",
+    "upstream": "https://api.stripe.com:443/v1/refunds",
+    "query_sha256": null,
+    "request_hash": "4a90b3...",
+    "body_sha256": "8f1e2c..."
+  },
+  "policy": {
+    "decision": "approval",
+    "matched_rule": "approve-refunds",
+    "policy_file": "agents.yaml"
+  },
+  "approvals": [
+    {
+      "approval_id": "01a2b678-3357-725a-8a4b-aef9185c8806",
+      "approver_ids": ["human:alice", "human:bob"],
+      "decisions": [
+        { "approver_id": "human:alice", "decision": "approved", "at": "2026-12-21T16:00:01Z", "break_glass": false },
+        { "approver_id": "human:bob", "decision": "approved", "at": "2026-12-21T16:00:03Z", "break_glass": false }
+      ]
+    }
+  ],
+  "grant_kind": null,
+  "audit": {
+    "event_hash": "6b82e1..."
+  },
+  "upstream": {
+    "status": 200
+  },
+  "latency_ms": 142
+}
+```
+
+`request_hash` also covers the headers that an approval covers, such as `Stripe-Account`. The receipt does not list them, so the hash cannot be recomputed from the receipt alone.
+
+## Offline verification
+
+Anyone with a saved copy of the broker's public keys (`GET /.well-known/jwks.json`) can verify a receipt offline. If signing fails, the call still succeeds and has no receipt. It is in the audit log either way.
+
+<CodeGroup>
+  ```bash Against a local JWKS file (air-gapped)
+  # Save JWKS once during deployment or key rotation
+  curl -s https://keyden.internal:8400/.well-known/jwks.json > keyden-jwks.json
+
+  # Verify a compact JWS string, @file, or stdin (-)
+  keyden receipt verify @receipt.jws --jwks ./keyden-jwks.json
+  ```
+
+  ```bash Against a live broker URL
+  keyden receipt verify "$RECEIPT_JWS" --jwks https://keyden.internal:8400/.well-known/jwks.json --json
+  ```
+
+  ```rust Rust (keyden-core)
+  use keyden_core::token::verify_receipt_with_jwks;
+
+  let claims = verify_receipt_with_jwks(receipt_jws, &jwks_json)?;
+  assert_eq!(claims["policy"]["decision"], "approval");
+  ```
+</CodeGroup>
+
+## Denied requests are also signed
+
+A denied call returns a signed receipt too, in `details.receipt` of the error. It records the decision and `upstream.status: 0`, because nothing was sent.
+
+## Audit-chain cross-check
+
+`--audit-log` also checks the broker's hash-chained log and finds the entry that the receipt names.
+
+```bash
+keyden receipt verify @receipt.jws --jwks ./keyden-jwks.json \
+  --audit-log ~/.keyden/state/audit.jsonl
+```
+
+It fails if an entry was edited, reordered, or removed. Someone who can write to the log could rebuild all of it, so keep receipts or exported events somewhere else too.
+
+## Verify in your own code
+
+Accept only the `EdDSA` algorithm, the type `keyden-receipt`, the issuer `keyden`, and the audience `keyden-receipt`. A receipt has no expiry. It cannot be used to sign in, because access tokens have a different audience.

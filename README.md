@@ -1,6 +1,6 @@
 # Keyden Documentation
 
-Public Mintlify v2 documentation for **Keyden** — the action-bound credential firewall for workloads and autonomous AI agents.
+Documentation for [Keyden](https://github.com/keyfort/keyden), served at [docs.keyden.io](https://docs.keyden.io). When behavior changes in that repository, update the matching page here.
 
 ## Local Preview
 

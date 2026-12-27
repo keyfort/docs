@@ -1,0 +1,79 @@
+---
+title: "Installation"
+description: "Install Keyden on macOS or Linux, upgrade it, and remove it."
+icon: "download"
+---
+
+Keyden is two programs: `keyden`, the command you use, and `keyden-server`, the broker it starts. They run on macOS and Linux. On Windows, use WSL 2.
+
+## Install
+
+You need a stable [Rust toolchain](https://rustup.rs). Linux also needs a C compiler.
+
+<CodeGroup>
+  ```bash macOS
+  cargo install --locked --git https://github.com/keyfort/keyden keyden-cli keyden-server
+  ```
+
+  ```bash Debian and Ubuntu
+  sudo apt-get install -y build-essential bubblewrap
+  cargo install --locked --git https://github.com/keyfort/keyden keyden-cli keyden-server
+  ```
+</CodeGroup>
+
+On Linux, `keyden run` uses bubblewrap to keep the agent away from Keyden's own files.
+
+## Check it
+
+```bash
+keyden start
+keyden doctor
+```
+
+`doctor` looks at the installation, the policies, and each service's key, and says how to fix what is wrong.
+
+## Files
+
+Everything is in `~/.keyden`, or in `KEYDEN_HOME` if you set it.
+
+| Path | Contents |
+| --- | --- |
+| `credentials.json` | The operator and agent credentials for this machine. Keep it private |
+| `signing-key.pem` | Signs receipts and tokens |
+| `services.yaml` | Your services, without their keys |
+| `policies/` | Your rules |
+| `state/` | Audit log, approvals, webhooks, and the broker's log |
+
+API keys are not in this folder. They are in your [secret store](/docs/secret-stores).
+
+## Upgrade
+
+Run the install command again, then restart the broker:
+
+```bash
+keyden stop
+keyden start
+```
+
+After an upgrade, macOS may ask whether `keyden-server` may read a stored key. Choose **Always Allow**.
+
+## Remove
+
+Remove each service with its key first. The keys are in your keychain, so deleting the folder does not remove them.
+
+```bash
+keyden service remove stripe --delete-key
+keyden stop
+cargo uninstall keyden-cli keyden-server
+rm -r ~/.keyden
+```
+
+This also deletes the audit log and the signing key. Keep a copy if you still need to verify receipts.
+
+## Shell completions
+
+```bash
+keyden completions zsh > ~/.zfunc/_keyden
+```
+
+`bash` and `fish` work the same way.

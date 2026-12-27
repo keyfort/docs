@@ -1,0 +1,113 @@
+---
+title: "Approvals"
+sidebarTitle: "Approvals"
+description: "Hold a call until someone has read and approved that exact request."
+icon: "user-check"
+---
+
+A time-boxed grant has a gap. An agent can ask for 30 minutes to refund \$10, and then use the same grant to refund \$10,000. With `approval_binding: exact_request`, a person approves one request, and only that request.
+
+```yaml
+- name: approve-refunds
+  effect: require_approval
+  when:
+    principal: { type: agent }
+  access:
+    secrets: ["keychain/stripe"]
+    operations: ["read"]
+    delivery: ["proxy"]
+    actions: ["POST api.stripe.com/v1/refunds"]
+    approvers: ["role:operator"]
+    min_approvals: 1
+    ttl: 5m
+    approval_binding: exact_request
+```
+
+The starter policy that `keyden service add` writes does this for every write.
+
+## What an approval covers
+
+The method, host, path, query, body, and every header that can change what the request does, such as `Stripe-Account`. If any of it changes, a new approval is needed. An approval works once.
+
+Tracing, caching, and client-identification headers and `Idempotency-Key` are left out, so that an SDK can retry.
+
+## Deciding
+
+| Where | How |
+| --- | --- |
+| Terminal | `keyden watch`, or `keyden approvals` and then `keyden approve` |
+| Browser | `keyden ui`, then **Approvals** |
+| Slack | Buttons on a message. See below |
+| API | `POST /admin/v1/approvals/{id}/decision` |
+
+The terminal and the console show the whole request, including headers and body. Characters that hide or reorder text are made visible. The headers and body are deleted once the request is decided or expires, and never enter the audit log, receipts, webhooks, or Slack.
+
+A caller cannot approve its own request. With `min_approvals: 2`, two different people have to agree.
+
+## While the call waits
+
+The connection stays open for up to 120 seconds. When someone approves, the call continues at once.
+
+| Header | Effect |
+| --- | --- |
+| *(none)* | Waits for the service's `approval_wait_secs`, by default 120 seconds |
+| `Prefer: wait=30` | Waits up to 30 seconds. 120 is the most |
+| `Prefer: wait=0` | Returns at once with `APPROVAL_REQUIRED` |
+
+Up to 64 calls can wait at the same time, and a caller can open 20 approval requests a day. Repeating a request that is already waiting does not count.
+
+## When nobody decides in time
+
+The call returns `403`:
+
+```json
+{
+  "error": {
+    "code": "APPROVAL_REQUIRED",
+    "details": {
+      "approval_id": "01a2b678-3357-725a-8a4b-aef9185c8806",
+      "approval_binding": "exact_request",
+      "request_hash": "3608c768…",
+      "retry_header": "x-keyden-approval-id",
+      "poll_url": "/v1/approvals/01a2b678-3357-725a-8a4b-aef9185c8806"
+    }
+  }
+}
+```
+
+After it is approved, send the same request again with that id:
+
+```bash
+curl -X POST "$KEYDEN_PROXY_URL/p/stripe/v1/refunds" \
+  -H "X-Keyden-Approval-Id: 01a2b678-3357-725a-8a4b-aef9185c8806" \
+  -H "Content-Type: application/json" \
+  -d '{"charge":"ch_123","amount":4200}'
+```
+
+If anything differs, the answer is `APPROVAL_INVALID` and the approval is not used up.
+
+Denying a request, disabling the caller, or revoking the secret ends the wait at once.
+
+## Slack
+
+Keyden posts each request to a channel with **Approve** and **Deny** buttons.
+
+<Warning>
+  Slack does not show the headers or the body, because they stay on your machine. Read them in the console before you approve something that depends on them.
+</Warning>
+
+<Steps>
+  <Step title="Create a Slack app">
+    Turn on **Interactivity** and set the request URL to `https://keyden.internal:8400/slack/interactions`. Install a bot token with `chat:write`.
+  </Step>
+  <Step title="Configure the broker">
+    ```bash
+    export KEYDEN_SLACK_SIGNING_SECRET="..."
+    export KEYDEN_SLACK_BOT_TOKEN="xoxb-..."
+    export KEYDEN_SLACK_CHANNEL="C01234567"
+    export KEYDEN_SLACK_USER_MAP='{"U0123ABC":{"id":"human:alice","roles":["finance"]}}'
+    ```
+  </Step>
+</Steps>
+
+Someone who is not in the map is `slack:{user_id}`, and can only decide where a rule names that id.

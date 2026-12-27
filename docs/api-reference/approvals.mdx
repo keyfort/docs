@@ -6,7 +6,7 @@ icon: "check-check"
 
 ## `POST /v1/approvals`
 
-Opens a secret-scoped approval request (`approval_binding: secret`). Rejected with `400 VALIDATION` if the matched rule enforces `approval_binding: exact_request` (those are opened automatically via `/p/{service}/*`).
+Opens a secret-scoped approval request (for rules without `approval_binding: exact_request`). Rejected with `400 VALIDATION` if the matched rule enforces `approval_binding: exact_request` (those are opened automatically via `/p/{service}/*`).
 
 <ParamField header="Idempotency-Key" type="string" required>
   Client-generated key (≤ 255 characters).
@@ -31,7 +31,7 @@ Opens a secret-scoped approval request (`approval_binding: secret`). Rejected wi
 - `GET /v1/approvals?status=pending|approved|denied|expired` — lists the caller's own approval requests.
 - `GET /v1/approvals/{id}` — accessible only to the requester or an authorized approver (returns `404` to others so existence is never leaked).
 
-Response includes `approval_binding` (`"secret"` or `"exact_request"`), plus `bound_request`, `request_hash`, `max_uses`, and `uses` for exact-request approvals.
+For exact-request approvals the response includes `approval_binding`, `request_hash`, `max_uses`, `uses`, and `bound_request`. While the request is pending, `bound_request` also has the headers and body.
 
 ---
 
@@ -47,13 +47,13 @@ Exchanges an approved **secret-scoped** approval for its short-lived grant JWT. 
 
 ## `GET /admin/v1/approvals`
 
-Lists the full approver queue (`?status=pending|approved|denied|expired`). Requires `X-Admin-Token`. Grant tokens are stripped from list responses.
+Lists the full approver queue (`?status=pending|approved|denied|expired`). Needs `approvals:read`. Grant tokens are stripped from list responses.
 
 ---
 
 ## `POST /admin/v1/approvals/{id}/decision`
 
-Casts an approver vote as the authenticated principal (mTLS cert or bearer JWT). Requires `X-Admin-Token`.
+Votes as the signed-in operator. Needs `approvals:decide`, and the rule has to name that operator as an approver.
 
 <ParamField body="decision" type="string" required>
   `"approved"` or `"denied"`.
@@ -64,4 +64,4 @@ Casts an approver vote as the authenticated principal (mTLS cert or bearer JWT).
 
 - Self-approval is denied unless the principal carries `break_glass=true`.
 - Duplicate votes from the same approver return `409 DUPLICATE_DECISION`.
-- Reaching M-of-N quorum on a `secret` approval mints the scoped grant JWT; on an `exact_request` approval, saves the decision without minting a JWT and immediately wakes any waiting `/p/{service}/*` request via `approval_notify`.
+- Reaching M-of-N quorum on a grant approval mints the scoped grant JWT; on an `exact_request` approval, saves the decision without minting a JWT and immediately wakes any waiting `/p/{service}/*` request via `approval_notify`.

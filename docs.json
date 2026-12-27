@@ -3,7 +3,7 @@
   "theme": "aspen",
   "version": 2,
   "name": "Keyden",
-  "description": "Action-bound credential firewall for workloads and autonomous AI agents — zero raw credentials, request-bound live approvals, and Ed25519-signed receipts.",
+  "description": "Let agents use production APIs without giving them the keys. Approve each exact change, and prove it afterwards.",
   "colors": {
     "primary": "#245447",
     "light": "#D8ED92",
@@ -48,7 +48,14 @@
     "dark": "/docs/logo/dark.svg"
   },
   "contextual": {
-    "options": ["copy", "view", "chatgpt", "claude", "cursor", "mcp"]
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "cursor",
+      "mcp"
+    ]
   },
   "navigation": {
     "tabs": [
@@ -62,78 +69,79 @@
             "pages": [
               "docs/introduction",
               "docs/quickstart",
-              "docs/concepts"
+              "docs/installation",
+              "docs/how-it-works"
             ]
           },
           {
-            "group": "Action-Bound Gateway",
-            "icon": "shield-check",
+            "group": "Guides",
+            "icon": "map",
             "pages": [
-              "docs/gateway/service-aliases",
-              "docs/gateway/actions",
-              "docs/gateway/live-approvals",
-              "docs/gateway/receipts"
+              "docs/agents",
+              "docs/services",
+              "docs/policies",
+              "docs/approvals",
+              "docs/receipts",
+              "docs/mcp",
+              "docs/ci"
             ]
           },
           {
-            "group": "Identity & Backends",
-            "icon": "key-round",
+            "group": "Run a Server",
+            "icon": "server",
             "pages": [
-              "docs/auth/mtls",
-              "docs/auth/oidc",
-              "docs/connectors"
+              "docs/deployment",
+              "docs/workload-identity",
+              "docs/operators",
+              "docs/secret-stores",
+              "docs/audit"
             ]
           },
           {
-            "group": "Policy & Operations",
-            "icon": "sliders-horizontal",
+            "group": "Security",
+            "icon": "shield",
             "pages": [
-              "docs/policy-language",
-              "docs/audit-webhooks",
-              "docs/deployment"
+              "docs/security-model"
+            ]
+          },
+          {
+            "group": "Help",
+            "icon": "life-buoy",
+            "pages": [
+              "docs/troubleshooting"
             ]
           }
         ]
       },
       {
-        "tab": "API Reference",
+        "tab": "Reference",
         "icon": "braces",
         "groups": [
           {
-            "group": "Conventions",
-            "icon": "bookmark",
-            "pages": [
-              "docs/api-reference/overview"
-            ]
-          },
-          {
-            "group": "Data Plane",
-            "icon": "arrow-left-right",
-            "pages": [
-              "docs/api-reference/tokens",
-              "docs/api-reference/data-plane",
-              "docs/api-reference/service-gateway",
-              "docs/api-reference/approvals"
-            ]
-          },
-          {
-            "group": "Control Plane",
-            "icon": "settings",
-            "pages": [
-              "docs/api-reference/admin"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "CLI & SDKs",
-        "icon": "terminal",
-        "groups": [
-          {
-            "group": "Developer Tools",
-            "icon": "wrench",
+            "group": "Command Line and Files",
+            "icon": "terminal",
             "pages": [
               "docs/cli",
+              "docs/policy-reference",
+              "docs/configuration"
+            ]
+          },
+          {
+            "group": "HTTP API",
+            "icon": "arrow-left-right",
+            "pages": [
+              "docs/api-reference/overview",
+              "docs/api-reference/service-gateway",
+              "docs/api-reference/data-plane",
+              "docs/api-reference/approvals",
+              "docs/api-reference/tokens",
+              "docs/api-reference/admin"
+            ]
+          },
+          {
+            "group": "Code",
+            "icon": "code",
+            "pages": [
               "docs/sdks"
             ]
           }
@@ -160,41 +168,131 @@
     },
     "links": [
       {
-        "header": "Product",
+        "header": "Get started",
         "items": [
-          { "label": "Introduction", "href": "/docs/introduction" },
-          { "label": "Quickstart", "href": "/docs/quickstart" },
-          { "label": "Core Concepts", "href": "/docs/concepts" },
-          { "label": "Deployment", "href": "/docs/deployment" }
+          {
+            "label": "Quickstart",
+            "href": "/docs/quickstart"
+          },
+          {
+            "label": "Installation",
+            "href": "/docs/installation"
+          },
+          {
+            "label": "How it works",
+            "href": "/docs/how-it-works"
+          },
+          {
+            "label": "Troubleshooting",
+            "href": "/docs/troubleshooting"
+          }
         ]
       },
       {
-        "header": "Action-Bound Gateway",
+        "header": "Guides",
         "items": [
-          { "label": "Service Aliases", "href": "/docs/gateway/service-aliases" },
-          { "label": "Action Policies", "href": "/docs/gateway/actions" },
-          { "label": "Live Approvals", "href": "/docs/gateway/live-approvals" },
-          { "label": "Signed Receipts", "href": "/docs/gateway/receipts" }
+          {
+            "label": "Running agents",
+            "href": "/docs/agents"
+          },
+          {
+            "label": "Policies",
+            "href": "/docs/policies"
+          },
+          {
+            "label": "Approvals",
+            "href": "/docs/approvals"
+          },
+          {
+            "label": "Deployment",
+            "href": "/docs/deployment"
+          }
         ]
       },
       {
-        "header": "Developers",
+        "header": "Reference",
         "items": [
-          { "label": "API Reference", "href": "/docs/api-reference/overview" },
-          { "label": "CLI Reference", "href": "/docs/cli" },
-          { "label": "SDKs", "href": "/docs/sdks" },
-          { "label": "Policy Language", "href": "/docs/policy-language" }
+          {
+            "label": "CLI",
+            "href": "/docs/cli"
+          },
+          {
+            "label": "Policy file",
+            "href": "/docs/policy-reference"
+          },
+          {
+            "label": "Settings",
+            "href": "/docs/configuration"
+          },
+          {
+            "label": "HTTP API",
+            "href": "/docs/api-reference/overview"
+          }
         ]
       },
       {
-        "header": "Security & Operations",
+        "header": "Keyden",
         "items": [
-          { "label": "mTLS & SPIFFE", "href": "/docs/auth/mtls" },
-          { "label": "OIDC & GitHub", "href": "/docs/auth/oidc" },
-          { "label": "Audit & Webhooks", "href": "/docs/audit-webhooks" },
-          { "label": "GitHub", "href": "https://github.com/keyfort/keyden" }
+          {
+            "label": "Website",
+            "href": "https://keyden.io"
+          },
+          {
+            "label": "GitHub",
+            "href": "https://github.com/keyfort/keyden"
+          },
+          {
+            "label": "Security model",
+            "href": "/docs/security-model"
+          }
         ]
       }
     ]
-  }
+  },
+  "redirects": [
+    {
+      "source": "/docs/gateway/service-aliases",
+      "destination": "/docs/services"
+    },
+    {
+      "source": "/docs/gateway/actions",
+      "destination": "/docs/policies"
+    },
+    {
+      "source": "/docs/gateway/live-approvals",
+      "destination": "/docs/approvals"
+    },
+    {
+      "source": "/docs/gateway/receipts",
+      "destination": "/docs/receipts"
+    },
+    {
+      "source": "/docs/policy-language",
+      "destination": "/docs/policy-reference"
+    },
+    {
+      "source": "/docs/audit-webhooks",
+      "destination": "/docs/audit"
+    },
+    {
+      "source": "/docs/auth/mtls",
+      "destination": "/docs/workload-identity"
+    },
+    {
+      "source": "/docs/auth/oidc",
+      "destination": "/docs/ci"
+    },
+    {
+      "source": "/docs/connectors",
+      "destination": "/docs/secret-stores"
+    },
+    {
+      "source": "/docs/concepts",
+      "destination": "/docs/how-it-works"
+    },
+    {
+      "source": "/docs/limits",
+      "destination": "/docs/security-model"
+    }
+  ]
 }

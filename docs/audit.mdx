@@ -1,0 +1,68 @@
+---
+title: "Audit and Webhooks"
+description: "Read and verify the audit log, send it to your own systems, and get notified."
+icon: "scroll"
+---
+
+Calls, decisions, approvals, failed sign-ins, and operator changes are written to an audit log, by default `~/.keyden/state/audit.jsonl`. If it cannot be written, the broker answers `503` and allows nothing until it can.
+
+## The log
+
+Each line is a JSON event that includes the hash of the one before. Changing, reordering, or removing an entry breaks the chain. Someone who can write to the file could rebuild all of it, so export events to another system.
+
+<CodeGroup>
+  ```bash Verify a file
+  keyden audit verify
+  ```
+
+  ```bash Verify on a server
+  keyden audit verify-remote --url https://keyden.internal:8400
+  ```
+
+  ```bash Search
+  keyden audit query --principal agent:support-bot --since 1h --limit 50
+  ```
+</CodeGroup>
+
+## Export
+
+`KEYDEN_AUDIT_EXPORT` sends events to one or more places as they happen. Failed deliveries are retried, so an event can arrive twice:
+
+| Value | Where events go |
+| --- | --- |
+| `stdout` | Standard output, for a log collector |
+| `file:<path>[:<max-bytes>]` | A file, which rotates at 100 MiB unless you set a size |
+| `webhook:<https-url>` | An HTTPS address. Each delivery is signed with `KEYDEN_AUDIT_WEBHOOK_SECRET` |
+
+```bash
+export KEYDEN_AUDIT_EXPORT="stdout,webhook:https://siem.internal/ingest/keyden"
+export KEYDEN_AUDIT_WEBHOOK_SECRET="whsec_..."
+```
+
+## Webhooks
+
+A webhook tells another system about chosen events:
+
+| Event | When |
+| --- | --- |
+| `approval.requested` | A call or grant waits for approval. Includes the method, host, and path, never the headers or body. |
+| `approval.decided` | An approval was given or denied. |
+| `access.denied` | A call was refused. |
+| `breakglass.requested` | An operator asked for emergency access and a second one has to confirm. |
+| `access.breakglass` | Emergency access was confirmed or used. |
+| `mcp.schema_drift` | An MCP tool changed its definition. |
+| `webhook.test` | You sent a test. |
+
+```bash
+# Prints the signing secret once
+keyden webhook add https://bot.internal/keyden-events \
+  --events approval.requested \
+  --events access.denied
+
+# Send a test delivery
+keyden webhook test wh_...
+```
+
+### Check the signature
+
+Each delivery has the header `X-Broker-Signature: t=<unix>,v1=<hex>`. Compute HMAC-SHA256 of `{t}.{raw body}` with the signing secret, and compare it with `v1` in constant time.
