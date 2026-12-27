@@ -1,0 +1,48 @@
+---
+title: "How It Works"
+description: "What happens to a call, who the callers are, and where the key is."
+icon: "workflow"
+---
+
+```mermaid
+flowchart LR
+    Agent["Agent\n(placeholder key)"] -->|1. call| Broker["Keyden"]
+    Broker -->|2. check| Policy["Your rules"]
+    Broker -->|3. if a rule asks| Person["You approve\nthis request"]
+    Broker -->|4. read key| Store["Keychain, AWS,\nor Vault"]
+    Broker -->|5. call with the key| API["The API"]
+    API -->|6. reply + receipt| Agent
+```
+
+## Callers
+
+Every call comes from a caller that proved who it is. A caller has an id, a type (`agent`, `workload`, or `human`), and attributes that rules can match.
+
+| Where | How it proves itself | Example id |
+| --- | --- | --- |
+| Your machine | A session that `keyden run` starts | `agent:local` |
+| Your machine, as the operator | The credential in `~/.keyden` | `operator:local` |
+| Kubernetes, or your own services | A [client certificate](/docs/workload-identity) or an [OIDC token](/docs/ci) | `spiffe://…`, `k8s:prod/payments` |
+| GitHub Actions | The job's [OIDC token](/docs/ci) | `github:acme/deploy` |
+
+An agent and an operator are always different callers. That is why an agent cannot approve its own request.
+
+## Services
+
+A service is a name for an API, with an address and the place its key is kept. Agents call `/p/stripe/v1/refunds`, and Keyden forwards that to `https://api.stripe.com/v1/refunds`. A key only ever goes to its own service's address.
+
+## Rules
+
+Each call is checked in this order:
+
+1. Is the caller disabled, or the secret revoked? Refuse.
+2. Does a `deny` rule match? Refuse.
+3. Does a `require_approval` rule match? Wait for a person.
+4. Does an `allow` rule match? Send it.
+5. Otherwise, refuse.
+
+A call is also refused when the policy, the secret store, or the audit log is not available.
+
+## Records
+
+Calls and decisions go into an [audit log](/docs/audit), where each entry includes the hash of the one before. Every reply carries a [receipt](/docs/receipts) that names its entry.

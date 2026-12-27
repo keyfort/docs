@@ -1,0 +1,116 @@
+---
+title: "CI and Kubernetes"
+description: "Let jobs and pods sign in with the identity they already have, so that no key is stored in them."
+icon: "git-branch"
+---
+
+GitHub Actions, Kubernetes, and other platforms give a job a signed token that says what it is. The job exchanges it for a Keyden token that lasts 15 minutes.
+
+## GitHub Actions
+
+1. On the broker, set `KEYDEN_GITHUB_OWNERS` to the GitHub accounts you trust, such as `myorg`. Until then this endpoint is off, because GitHub signs these tokens for every repository. The audience is `keyden` unless you set `KEYDEN_GITHUB_AUDIENCE`.
+2. Grant `permissions: id-token: write` to the workflow job.
+3. Exchange the workflow OIDC token via `keyden auth github` or `POST /v1/token/github`:
+
+```yaml .github/workflows/deploy.yml
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Keyden
+        env:
+          KEYDEN_URL: https://keyden.internal:8400
+        run: |
+          KEYDEN_TOKEN="$(keyden auth github --audience keyden)"
+          echo "::add-mask::$KEYDEN_TOKEN"
+          echo "KEYDEN_TOKEN=$KEYDEN_TOKEN" >> "$GITHUB_ENV"
+
+      # The job never sees the Stripe key
+      - name: Read through the broker
+        run: |
+          curl -sf https://keyden.internal:8400/p/stripe/v1/customers \
+            -H "X-Keyden-Token: $KEYDEN_TOKEN"
+```
+
+### The caller
+
+The job becomes this caller:
+- `principal.id`: `github:<owner>/<repo>`
+- `principal.type`: `workload`
+- `principal.attributes`: `repository`, `repository_owner`, `ref`, `environment`, `workflow_ref`, `event_name`, `actor`, `job_workflow_ref`
+
+Rules can match those attributes:
+
+```yaml policies/ci.yaml
+policyVersion: 1
+name: github-jobs
+rules:
+  - name: production-reads
+    effect: allow
+    when:
+      principal:
+        type: workload
+        attributes:
+          repository: ["myorg/payments"]
+          environment: ["production"]
+    access:
+      secrets: ["aws-sm/prod/stripe"]
+      operations: ["read"]
+      delivery: ["proxy"]
+      actions: ["GET api.stripe.com/v1/customers*"]
+```
+
+If a tool needs the secret itself, `keyden run --secret aws-sm/prod/deploy-key=DEPLOY_KEY -- ./deploy.sh` hands it over, where a rule allows `delivery: ["inject"]`. The job can then read it.
+
+## Kubernetes
+
+Trust the cluster's issuer in `KEYDEN_OIDC_ISSUERS`. Each issuer needs an audience:
+
+```bash
+export KEYDEN_OIDC_ISSUERS='[
+  {
+    "issuer": "https://kubernetes.default.svc.cluster.local",
+    "jwks_url": "https://kubernetes.default.svc.cluster.local/openid/v1/jwks",
+    "audiences": ["keyden"]
+  }
+]'
+```
+
+Give the pod a token for that audience. Its default token has another one and is refused:
+
+```yaml pod.yaml
+spec:
+  serviceAccountName: payments
+  containers:
+    - name: app
+      image: example/app
+      volumeMounts:
+        - name: keyden-token
+          mountPath: /var/run/keyden
+  volumes:
+    - name: keyden-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              path: token
+              audience: keyden
+              expirationSeconds: 3600
+```
+
+The pod exchanges it:
+
+```bash
+curl -s -X POST https://keyden.internal:8400/v1/token/oidc \
+  -H "Content-Type: application/json" \
+  -d "{\"token\":\"$(cat /var/run/keyden/token)\"}"
+```
+
+The caller is `k8s:<namespace>/<serviceaccount>`, with the attributes `namespace` and `service_account`.
+
+## Other identity providers
+
+Any OIDC issuer works in the same way. Its callers are `oidc:<issuer-host>:<sub>`. For people, add `"principal_type": "human"` and `"id_claim": "email"`, and see [Operators](/docs/operators).

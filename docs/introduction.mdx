@@ -1,72 +1,33 @@
 ---
 title: "Introduction"
-sidebarTitle: "Introduction"
-description: "Let agents use production APIs without giving them the keys. Approve each exact change, and prove it afterwards."
+description: "Let AI agents use production APIs without giving them the keys."
 icon: "shield-check"
 ---
 
-Keyden is an open-source credential firewall for AI agents. It sits between an agent and the APIs it uses, adds the key on the way out, and decides what each call may do.
+Keyden sits between an AI agent and the APIs it uses. It adds the API key on the way out, so the agent never holds it, and it decides what each call may do.
 
-- **The agent never holds the key.** It gets a local address and a placeholder.
-- **A person approves the exact change.** A write waits until someone has read and approved that one request. Changing the request needs a new approval.
-- **You can prove it afterwards.** Every call gets a signed receipt that you can check offline.
-
-<Warning>
-  Keyden is pre-alpha. There is no published release yet, so you [build it from source](/docs/quickstart), and it has not had an external security audit. Read [what it does not protect against](/docs/limits) before you rely on it.
-</Warning>
-
-## What it looks like
+- **Rules for each action.** Allow reads, hold writes, and refuse deletes, all with one key.
+- **Approval of the exact request.** A write waits until you have read it and said yes. If anything changes, it needs a new approval.
+- **Proof of every call.** A signed receipt says who asked, which rule applied, and who approved it.
 
 ```bash
 keyden start                 # start the broker on this machine
-keyden service add stripe    # paste the key at a hidden prompt
+keyden service add stripe    # paste the key once, at a hidden prompt
 keyden run -- claude         # run any agent
 keyden watch                 # approve or deny what it asks for
 ```
 
-The agent calls Stripe as usual, through an address that `keyden run` sets. Reads go through. A refund waits for you. Deletes are refused.
-
-## How a call is handled
-
-```mermaid
-flowchart LR
-    Agent["Agent\n(placeholder key)"] -->|1. HTTP call| Broker["Keyden broker"]
-    Broker -->|2. check| Policy["Policy\n(YAML)"]
-    Broker -->|3. if needed| Person["You approve\nthis exact request"]
-    Broker -->|4. fetch key| Store["Keychain, AWS\nor Vault"]
-    Broker -->|5. call with real key| API["api.stripe.com"]
-    API -->|6. reply + signed receipt| Agent
-```
-
-If no rule allows a call, it is denied. If the policy, the key store, or the audit log cannot be read or written, it is denied too.
-
-## Main parts
-
 <Columns cols={2}>
-  <Card title="Running agents" icon="bot" href="/docs/agents">
-    `keyden run` starts any command with access to your services and none of your keys.
-  </Card>
-  <Card title="Action policies" icon="list-filter" href="/docs/gateway/actions">
-    Allow reads, hold writes for approval, and refuse deletes, all with one API key.
-  </Card>
-  <Card title="Approvals" icon="user-check" href="/docs/gateway/live-approvals">
-    An approval covers one request: method, path, query, body, and the headers that matter.
-  </Card>
-  <Card title="Signed receipts" icon="file-check" href="/docs/gateway/receipts">
-    Proof of who asked, what was sent, which rule applied, and who approved it.
-  </Card>
-</Columns>
-
-## Where to start
-
-<Columns cols={3}>
   <Card title="Quickstart" icon="rocket" href="/docs/quickstart">
-    Build Keyden, run a call, approve a write, and verify its receipt.
+    Run a call, approve a write, and verify its receipt.
   </Card>
-  <Card title="Limits" icon="shield-alert" href="/docs/limits">
-    What Keyden protects, and what it does not.
+  <Card title="How it works" icon="workflow" href="/docs/how-it-works">
+    What happens to a call, and where the key is.
   </Card>
-  <Card title="Production" icon="server" href="/docs/deployment">
-    Run it for servers and CI, with TLS and named operators.
+  <Card title="Run agents" icon="bot" href="/docs/agents">
+    What an agent gets, and what it is kept from.
+  </Card>
+  <Card title="Run it for a team" icon="server" href="/docs/deployment">
+    TLS, named operators, and audit export.
   </Card>
 </Columns>

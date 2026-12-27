@@ -12,6 +12,28 @@ keyden service add stripe
 keyden service add billing --upstream https://billing.example.com --header x-api-key
 ```
 
+The key is typed at a hidden prompt, or piped in with `--key-stdin`. If it is in AWS or Vault already, pass its name with `--secret-ref` instead.
+
+## Built-in apps
+
+For these, Keyden knows the address and where the key goes:
+
+| App | Connect with |
+| --- | --- |
+| Stripe, OpenAI, Anthropic | An API key |
+| GitHub, Google, Slack, Notion, Linear | An API key, or OAuth with `--oauth` |
+
+For OAuth, create an app with the provider and set its client id and secret where the broker runs, such as `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`. Then:
+
+```bash
+keyden service add github --oauth
+keyden oauth connect github --open
+```
+
+Any other HTTPS API works with `--upstream`.
+
+## Addresses
+
 `keyden run` sets the address for each service, such as `STRIPE_API_BASE`. Without `keyden run`, set the SDK's base URL yourself:
 
 ```bash
@@ -56,21 +78,20 @@ services:
       type: header
       name: X-Service-Token
       template: "{secret}"
-    # Optional mutual TLS — Keyden presents this client certificate to the
-    # upstream. Paths are read at startup; cert and key must be PEM files.
+    # Optional: the client certificate Keyden shows to this API (PEM files)
     client_cert: /etc/keyden/certs/billing-client.crt
     client_key: /etc/keyden/certs/billing-client.key
 ```
 
 <Warning>
-  Keep your services file outside `KEYDEN_POLICY_DIR` (for example `examples/services.yaml` or `/etc/keyden/services.yaml`). `keyden policy lint` and `keyden-server` parse every `*.yaml` inside `KEYDEN_POLICY_DIR` as a policy file.
+  Keep this file outside the policy folder. Every YAML file in there is read as a policy.
 </Warning>
 
-## Credential injection types
+## How the key is sent
 
 <Tabs>
   <Tab title="Header">
-    Injects a secret into any HTTP header using `{secret}` substitution (defaults to `"{secret}"` if `template` is omitted).
+    Puts the key in a header. `{secret}` stands for the key.
 
     ```yaml
     credential:
@@ -80,7 +101,7 @@ services:
     ```
   </Tab>
   <Tab title="Query parameter">
-    Appends the secret as a URL query parameter. Any caller-supplied query parameter with the same name is stripped first to prevent smuggling.
+    Puts the key in the URL. A parameter of the same name from the caller is removed.
 
     ```yaml
     credential:
@@ -90,7 +111,7 @@ services:
     ```
   </Tab>
   <Tab title="HTTP Basic">
-    Parses a JSON secret `{"username": "...", "password": "..."}`, Base64-encodes `username:password`, and injects `Authorization: Basic ...`.
+    The secret is JSON: `{"username": "...", "password": "..."}`.
 
     ```yaml
     credential:
@@ -98,7 +119,7 @@ services:
     ```
   </Tab>
   <Tab title="OAuth">
-    Keyden signs in, stores the tokens in your secret backend, and refreshes them. Define the provider under `oauth_providers` in the same file. See the [example](https://github.com/keyfort/keyden/blob/main/examples/oauth-providers.yaml).
+    Keyden signs in, stores the tokens in your secret store, and refreshes them. Define the provider under `oauth_providers` in the same file. See the [example](https://github.com/keyfort/keyden/blob/main/examples/oauth-providers.yaml).
 
     ```yaml
     credential:

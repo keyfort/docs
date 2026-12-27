@@ -23,7 +23,7 @@ keyden run --service stripe --ttl 30m -- python agent.py
 Not every SDK reads its address from the environment. For one that does not, set the base URL in code to the service's address.
 
 <Warning>
-  Tools with a fixed address, such as `gh`, do not go through Keyden yet. They fail, or use a login of their own that Keyden cannot see. This is [planned](https://github.com/keyfort/keyden/issues/46).
+  Tools with a fixed address, such as `gh`, do not go through Keyden yet. They fail, or use a login of their own that Keyden cannot see.
 </Warning>
 
 ## What it is kept from
@@ -33,7 +33,7 @@ Not every SDK reads its address from the environment. For one that does not, set
 
 Some tools start their own macOS sandbox, which does not work inside another one. If a tool fails for that reason, pass `--no-isolation`. It can then read `~/.keyden`.
 
-This is a guard rail and not a full sandbox. See [Limits](/docs/limits).
+This is a guard rail and not a full sandbox. See the [security model](/docs/security-model).
 
 ## Follow and control sessions
 

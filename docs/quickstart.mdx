@@ -1,27 +1,20 @@
 ---
 title: "Quickstart"
-description: "Build Keyden, run an agent without giving it a key, approve a write, and verify the receipt."
+description: "Run an agent without giving it a key, approve a write, and verify the receipt."
 icon: "rocket"
 ---
 
 This takes a few minutes and uses httpbin.org, a public API that echoes requests, so you need no account and no real key.
 
-<Note>
-  macOS and Linux are supported. On Windows, use WSL 2. There is no published release yet, so you build from source.
-</Note>
-
 <Steps>
-  <Step title="Build it">
-    You need a stable Rust toolchain.
+  <Step title="Install">
+    You need macOS or Linux and a stable [Rust toolchain](https://rustup.rs).
 
     ```bash
-    git clone https://github.com/keyfort/keyden.git
-    cd keyden
-    cargo build --release
-    export PATH="$PWD/target/release:$PATH"
+    cargo install --locked --git https://github.com/keyfort/keyden keyden-cli keyden-server
     ```
 
-    To see the whole flow first, run `./scripts/demo.sh`. It uses a mock payments API in a temporary directory.
+    See [Installation](/docs/installation) for Linux packages and upgrades.
   </Step>
 
   <Step title="Start the broker">
@@ -121,7 +114,7 @@ This takes a few minutes and uses httpbin.org, a public API that echoes requests
   <Card title="Running agents" icon="bot" href="/docs/agents">
     What the agent sees, and what it is kept from.
   </Card>
-  <Card title="Action policies" icon="list-filter" href="/docs/gateway/actions">
+  <Card title="Writing policies" icon="list-filter" href="/docs/policies">
     Change the starter policy to fit.
   </Card>
 </Columns>

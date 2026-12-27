@@ -1,0 +1,80 @@
+---
+title: "Operators and Roles"
+sidebarTitle: "Operators"
+description: "Give each person their own access to a shared broker, and handle emergencies."
+icon: "users"
+---
+
+On your own machine you are the only operator and need none of this. On a shared broker, people sign in as themselves, and a file says what each may do.
+
+## Sign in
+
+An operator can use:
+
+- a [client certificate](/docs/workload-identity), or
+- a token from your identity provider. Add it to `KEYDEN_OIDC_ISSUERS` with `"principal_type": "human"`. See [OIDC](/docs/ci#other-identity-providers).
+
+## Roles
+
+Point `KEYDEN_ADMIN_RBAC_FILE` at a file such as this:
+
+```yaml rbac.yaml
+version: "1"
+bindings:
+  - name: platform-lead
+    match:
+      principal_id: "spiffe://acme.corp/human/alice"
+    auth_methods: ["mtls"]
+    roles: ["super_admin"]
+
+  - name: on-call
+    match:
+      issuer: "https://acme.okta.com/oauth2/default"
+      group: "keyden-oncall"
+    require_mfa: true
+    roles: ["security_responder", "approver"]
+```
+
+| Role | May |
+| --- | --- |
+| `super_admin` | Do everything |
+| `policy_admin` | Change policies and services |
+| `approver` | See and decide approval requests |
+| `security_responder` | Disable callers, revoke secrets, end sessions, and use emergency access |
+| `auditor` | Read everything, change nothing |
+
+You can define your own roles from single permissions, and `effect: deny` takes access away. After a change, call `POST /admin/v1/rbac/reload`. An invalid file is rejected and the current one stays.
+
+The `approver` role lets someone vote. The policy rule still has to name them, by id or by `role:` attribute, in `approvers`.
+
+## The shared admin token
+
+`KEYDEN_ADMIN_TOKEN` gives full access to anyone who has it. It is useful for a first setup. The audit log cannot say who used it, so prefer named operators.
+
+## Stop something now
+
+```bash
+keyden principal disable agent:support-bot
+keyden revoke aws-sm/prod/stripe --target-type secret_ref --reason "leaked"
+keyden sessions end SESSION_ID
+```
+
+These work from the next call on. Calls that are waiting for an approval are refused.
+
+## Emergency access
+
+When the normal approvers cannot be reached, two operators can issue a grant of at most four hours:
+
+```bash
+# The first operator asks
+keyden breakglass request oncall:alice aws-sm/prod/db --justification "INC-901"
+
+# A different operator confirms within 15 minutes, and gets the grant
+keyden breakglass confirm REQUEST_ID
+```
+
+Both are recorded. The grant stands in for an approval and never overrides a `deny` rule. The shared admin token cannot be used, because it does not say who is behind it.
+
+<Note>
+  The request is refused when the only rules for the secret are limited to certain actions with `access.actions`, as the starter policies are. Add a rule for emergencies that has no `actions`.
+</Note>

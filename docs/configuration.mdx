@@ -1,0 +1,56 @@
+---
+title: "Broker Settings"
+description: "Environment variables that keyden-server reads."
+icon: "settings"
+---
+
+`keyden start` needs none of these. It passes your shell's environment on to the broker, so set them before you start it. For a server, set them where you run `keyden-server`.
+
+## Network
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `KEYDEN_BIND`, `KEYDEN_PORT` | `127.0.0.1`, `8400` | Listen address |
+| `KEYDEN_TLS_CERT`, `KEYDEN_TLS_KEY` | | Server certificate and key |
+| `KEYDEN_TLS_CLIENT_CA` | | CA that signs client certificates |
+| `KEYDEN_ALLOW_PLAINTEXT` | off | Listen on a network without TLS, when something in front of the broker ends it |
+| `KEYDEN_ALLOWED_HOSTS` | | More host names to accept on loopback, for a tunnel or proxy |
+| `KEYDEN_PROXY_TIMEOUT_SECS` | `30` | Timeout for calls to an API |
+| `KEYDEN_ALLOW_PRIVATE_EGRESS` | off | Let every service use private addresses. Prefer `allow_private_ip` on one service |
+
+## Files
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `KEYDEN_HOME` | `~/.keyden` | Folder for everything below |
+| `KEYDEN_SERVICES_FILE` | `services.yaml` | Services |
+| `KEYDEN_POLICY_DIR` | `policies/` | Policies |
+| `KEYDEN_SIGNING_KEY` | `signing-key.pem` | Ed25519 key for receipts and tokens |
+| `KEYDEN_AUDIT_LOG` | `state/audit.jsonl` | Audit log |
+| `KEYDEN_APPROVALS_FILE` | `state/approvals.json` | Approval requests |
+| `KEYDEN_WEBHOOKS_FILE` | `state/webhooks.json` | Webhooks and their signing secrets |
+| `KEYDEN_DISABLED_FILE` | `state/disabled.json` | Disabled callers |
+| `KEYDEN_REVOCATIONS_FILE` | `state/revocations.json` | Revoked secrets and grants |
+
+## Identity
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `KEYDEN_ADMIN_RBAC_FILE` | | [Operators and roles](/docs/operators) |
+| `KEYDEN_ADMIN_TOKEN` | | Shared admin token |
+| `KEYDEN_GITHUB_OWNERS` | off | GitHub accounts whose workflows may sign in, separated by commas |
+| `KEYDEN_GITHUB_AUDIENCE` | `keyden` | Expected audience of GitHub tokens |
+| `KEYDEN_OIDC_ISSUERS` | | Trusted [OIDC issuers](/docs/ci), as JSON |
+| `KEYDEN_TOKEN_TTL_SECS` | `900` | Lifetime of the tokens the broker issues |
+
+## Integrations
+
+| Variable | Purpose |
+| --- | --- |
+| `KEYDEN_AWS_REGION` | AWS region for [Secrets Manager](/docs/secret-stores) |
+| `KEYDEN_VAULT_ADDR`, `KEYDEN_VAULT_ROLE_ID`, `KEYDEN_VAULT_SECRET_ID`, `KEYDEN_VAULT_TOKEN`, `KEYDEN_VAULT_CACERT`, `KEYDEN_VAULT_NAMESPACE` | [HashiCorp Vault](/docs/secret-stores) |
+| `KEYDEN_SLACK_SIGNING_SECRET`, `KEYDEN_SLACK_BOT_TOKEN`, `KEYDEN_SLACK_CHANNEL`, `KEYDEN_SLACK_USER_MAP` | [Slack approvals](/docs/approvals#slack) |
+| `KEYDEN_AUDIT_EXPORT`, `KEYDEN_AUDIT_WEBHOOK_SECRET` | [Audit export](/docs/audit) |
+| `KEYDEN_ROTATION_JOBS` | [Scheduled rotation](/docs/secret-stores), as JSON |
+| `KEYDEN_OAUTH_REDIRECT_URI`, `KEYDEN_OAUTH_STATE_SECRET` | OAuth callback address, and a fixed secret so that a sign-in survives a restart |
+| `KEYDEN_LOG_FORMAT` | `json` for structured logs |

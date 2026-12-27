@@ -1,13 +1,11 @@
 ---
 title: "Production Deployment"
 sidebarTitle: "Deployment"
-description: "Run the broker for servers and CI: container, Helm, operators, metrics, and settings."
+description: "Run one broker for a team, with TLS, named operators, and audit export."
 icon: "server"
 ---
 
-<Warning>
-  Keyden is pre-alpha and has had no external audit. Try it with test credentials first, and read the [limits](/docs/limits).
-</Warning>
+On your own machine, `keyden start` is all you need. This page is for a broker that several people, agents, or jobs share.
 
 ## Checklist
 
@@ -16,13 +14,13 @@ icon: "server"
     Set `KEYDEN_TLS_CERT`, `KEYDEN_TLS_KEY`, `KEYDEN_TLS_CLIENT_CA`, and `KEYDEN_SIGNING_KEY`. The broker refuses to listen on a network without them. If something in front of it ends TLS, set `KEYDEN_ALLOW_PLAINTEXT=1`.
   </Accordion>
   <Accordion title="2. Named operators">
-    Set `KEYDEN_ADMIN_RBAC_FILE`, so that people sign in as themselves and get only the permissions they need. The built-in roles are `super_admin`, `policy_admin`, `approver`, `security_responder`, and `auditor`. A shared `KEYDEN_ADMIN_TOKEN` works too, but it does not say who used it, and break-glass refuses it.
+    Set `KEYDEN_ADMIN_RBAC_FILE`, so that people sign in as themselves and get only the permissions they need. See [Operators and roles](/docs/operators).
   </Accordion>
   <Accordion title="3. Storage">
     Keep `KEYDEN_HOME` on a private, persistent volume. It holds the audit log, approvals, webhooks, and the lists of disabled callers and revoked secrets. If one of those files cannot be read, the broker does not start.
   </Accordion>
   <Accordion title="4. Audit export">
-    Set `KEYDEN_AUDIT_EXPORT`, so that events leave the machine as they happen.
+    Set `KEYDEN_AUDIT_EXPORT`, so that [events](/docs/audit) leave the machine as they happen.
   </Accordion>
   <Accordion title="5. One replica">
     Sessions, quotas, and rate limits are kept in memory. Run one broker, and expect a restart to end sessions and reset quotas.
@@ -31,7 +29,7 @@ icon: "server"
 
 ## Container and Helm
 
-There is no published image yet. Build one from the repository:
+Build the image from the [repository](https://github.com/keyfort/keyden):
 
 <CodeGroup>
   ```bash Docker
@@ -44,6 +42,7 @@ There is no published image yet. Build one from the repository:
   ```
 
   ```bash Helm
+  # In values.prod.yaml, point image.repository at your registry
   helm upgrade --install keyden ./deploy/helm/keyden \
     --namespace keyden-system --create-namespace \
     -f values.prod.yaml
@@ -63,27 +62,4 @@ There is no published image yet. Build one from the repository:
 
 ## Settings
 
-State files default to `KEYDEN_HOME/state`.
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `KEYDEN_HOME` | `~/.keyden` | Credentials, signing key, services, policies, and state |
-| `KEYDEN_BIND`, `KEYDEN_PORT` | `127.0.0.1`, `8400` | Listen address |
-| `KEYDEN_ALLOWED_HOSTS` | *(unset)* | Host names to accept on loopback, for a tunnel or proxy |
-| `KEYDEN_TLS_CERT`, `KEYDEN_TLS_KEY`, `KEYDEN_TLS_CLIENT_CA` | *(unset)* | TLS, and the CA for client certificates |
-| `KEYDEN_ALLOW_PLAINTEXT` | off | Listen on a network without TLS |
-| `KEYDEN_SIGNING_KEY` | in `KEYDEN_HOME` | Ed25519 key for tokens and receipts |
-| `KEYDEN_POLICY_DIR`, `KEYDEN_SERVICES_FILE` | in `KEYDEN_HOME` | Policies and services |
-| `KEYDEN_ADMIN_RBAC_FILE` | *(unset)* | Operators and their roles |
-| `KEYDEN_ADMIN_TOKEN` | *(unset)* | Shared admin token |
-| `KEYDEN_GITHUB_OWNERS` | *(off)* | GitHub accounts whose workflows may sign in |
-| `KEYDEN_GITHUB_AUDIENCE` | `keyden` | Expected audience of GitHub tokens |
-| `KEYDEN_OIDC_ISSUERS` | `[]` | Trusted OIDC issuers, as JSON |
-| `KEYDEN_TOKEN_TTL_SECS` | `900` | Lifetime of issued tokens |
-| `KEYDEN_ALLOW_PRIVATE_EGRESS` | off | Let every service use private addresses |
-| `KEYDEN_PROXY_TIMEOUT_SECS` | `30` | Timeout for calls to an API |
-| `KEYDEN_AUDIT_EXPORT`, `KEYDEN_AUDIT_WEBHOOK_SECRET` | *(unset)* | See [Audit and webhooks](/docs/audit-webhooks) |
-| `KEYDEN_SLACK_*` | *(unset)* | See [Approvals](/docs/gateway/live-approvals#slack) |
-| `KEYDEN_AWS_REGION`, `KEYDEN_VAULT_*` | *(unset)* | See [Secret backends](/docs/connectors) |
-| `KEYDEN_ROTATION_JOBS` | `[]` | Scheduled rotation, as JSON |
-| `KEYDEN_LOG_FORMAT` | `pretty` | `json` for structured logs |
+See [Broker settings](/docs/configuration) for every environment variable.

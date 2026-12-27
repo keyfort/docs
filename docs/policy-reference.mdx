@@ -1,0 +1,110 @@
+---
+title: "Policy Reference"
+description: "Every field of a policy file, how rules are matched, and what the linter rejects."
+icon: "file-code"
+---
+
+To learn how to write rules, start with [Writing policies](/docs/policies).
+
+Local policies are in `~/.keyden/policies`. On a server, set `KEYDEN_POLICY_DIR` and keep the files in git. Every `*.yaml` and `*.yml` file below that folder is loaded, so do not keep other YAML files there.
+
+## Order
+
+1. A disabled caller or a revoked secret is refused.
+2. If a `deny` rule matches, the call is refused. Neither an approval nor emergency access changes that.
+3. If a `require_approval` rule matches, the call needs an approval.
+4. If an `allow` rule matches, the call is allowed.
+5. Everything else is refused.
+
+## Every field
+
+```yaml
+policyVersion: 1
+name: payments-policy
+rules:
+  - name: customer-updates
+    effect: require_approval
+    when:
+      principal:
+        type: agent
+        attributes:
+          team: ["support", "ops-*"]
+      env: prod
+      source_cidr: ["10.0.0.0/8"]
+      time: "09:00-17:00"
+      body:
+        amount: { lte: 10000 }
+    access:
+      secrets: ["aws-sm/prod/stripe*"]
+      operations: ["read"]
+      delivery: ["proxy"]
+      upstreams: ["api.stripe.com"]
+      actions: ["POST api.stripe.com/v1/customers/*"]
+      approvers: ["role:lead", "role:finance"]
+      min_approvals: 2
+      ttl: 15m
+      approval_binding: exact_request
+      action_quotas:
+        "POST api.stripe.com/v1/customers/*": "5/hour"
+egress:
+  allow: ["api.stripe.com"]
+```
+
+### When a rule applies
+
+| Field | Meaning |
+| --- | --- |
+| `when.principal.type` | `workload`, `agent`, or `human` |
+| `when.principal.attributes` | Every key has to match. In a key's list, any one pattern is enough |
+| `when.env` | The caller's `env` attribute |
+| `when.source_cidr` | The caller's address is in one of these ranges. An unknown address does not match |
+| `when.time` | A daily window in UTC, as `HH:MM-HH:MM`. `22:00-06:00` runs past midnight |
+| `when.body` | [Tests on the body](#body-tests) |
+
+### What it covers
+
+| Field | Meaning |
+| --- | --- |
+| `access.secrets` | Patterns for secret names, without a version |
+| `access.operations` | `read`, `list`, `write`, `rotate`, or `*`. Calling a service is `read` |
+| `access.delivery` | `proxy` to call a service, `inject` to hand out the secret, or `any` |
+| `access.upstreams` | Hosts that a call may go to, as `host` or `host:port` patterns. Empty means any |
+| `access.actions` | `"METHOD host/path"`, or `"MCP host/tool"`. Empty means any. A rule with actions never matches `/v1/inject` or `/v1/list` |
+| `access.action_quotas` | The most calls per caller for a pattern, such as `"5/hour"`. Counts are in memory, and a restart resets them |
+| `egress.allow` | Next to `rules`. Limits every call to these hosts, whichever rule allowed it |
+
+### Approvals
+
+| Field | Meaning |
+| --- | --- |
+| `access.approvers` | Who may approve: a caller's id, or `role:NAME`. Required for `require_approval` |
+| `access.min_approvals` | How many different people have to agree. Default `1`, and at most the number of entries in `approvers` |
+| `access.approval_binding` | `exact_request` approves one request, once. `secret`, the default, approves the use of the secret until the grant ends |
+| `access.ttl` | The longest a grant may last, such as `30m` or `1h` |
+
+## Body tests
+
+| Operator | True when the field |
+| --- | --- |
+| `eq`, `ne` | is, or is not, this value |
+| `lt`, `lte`, `gt`, `gte` | is a smaller or larger number |
+| `in`, `not_in` | is, or is not, in this list |
+| `matches` | matches this pattern, where `*` stands for anything |
+| `exists` | is there (`true`) or missing (`false`) |
+| `max_len` | has at most this many characters or items |
+
+A dot reaches into nested fields, such as `metadata.order`. For MCP tools, start with `args`, such as `args.amount`.
+
+## What the linter rejects
+
+`keyden policy lint` and the broker refuse a policy that they could not enforce as written:
+
+- a `policyVersion` other than `1`
+- `require_approval` without `approvers`, or with fewer of them than `min_approvals`
+- `approval_binding` on a rule that needs no approval
+- `exact_request` on a rule that cannot call a service
+- a malformed range, time, duration, action, or quota
+
+<Warning>
+  The linter does not report a misspelled field name. `action` instead of `actions` is ignored, and the rule then covers every action. After a change, use `keyden policy test` with a call that should be refused.
+</Warning>

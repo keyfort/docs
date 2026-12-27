@@ -69,81 +69,79 @@
             "pages": [
               "docs/introduction",
               "docs/quickstart",
+              "docs/installation",
+              "docs/how-it-works"
+            ]
+          },
+          {
+            "group": "Guides",
+            "icon": "map",
+            "pages": [
               "docs/agents",
-              "docs/limits",
-              "docs/concepts"
+              "docs/services",
+              "docs/policies",
+              "docs/approvals",
+              "docs/receipts",
+              "docs/mcp",
+              "docs/ci"
             ]
           },
           {
-            "group": "Services and Approvals",
-            "icon": "shield-check",
+            "group": "Run a Server",
+            "icon": "server",
             "pages": [
-              "docs/gateway/service-aliases",
-              "docs/gateway/actions",
-              "docs/gateway/live-approvals",
-              "docs/gateway/receipts",
-              "docs/mcp"
+              "docs/deployment",
+              "docs/workload-identity",
+              "docs/operators",
+              "docs/secret-stores",
+              "docs/audit"
             ]
           },
           {
-            "group": "Identity & Backends",
-            "icon": "key-round",
+            "group": "Security",
+            "icon": "shield",
             "pages": [
-              "docs/auth/mtls",
-              "docs/auth/oidc",
-              "docs/connectors"
+              "docs/security-model"
             ]
           },
           {
-            "group": "Policy & Operations",
-            "icon": "sliders-horizontal",
+            "group": "Help",
+            "icon": "life-buoy",
             "pages": [
-              "docs/policy-language",
-              "docs/audit-webhooks",
-              "docs/deployment"
+              "docs/troubleshooting"
             ]
           }
         ]
       },
       {
-        "tab": "API Reference",
+        "tab": "Reference",
         "icon": "braces",
         "groups": [
           {
-            "group": "Conventions",
-            "icon": "bookmark",
-            "pages": [
-              "docs/api-reference/overview"
-            ]
-          },
-          {
-            "group": "Data Plane",
-            "icon": "arrow-left-right",
-            "pages": [
-              "docs/api-reference/tokens",
-              "docs/api-reference/data-plane",
-              "docs/api-reference/service-gateway",
-              "docs/api-reference/approvals"
-            ]
-          },
-          {
-            "group": "Control Plane",
-            "icon": "settings",
-            "pages": [
-              "docs/api-reference/admin"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "CLI & SDKs",
-        "icon": "terminal",
-        "groups": [
-          {
-            "group": "Developer Tools",
-            "icon": "wrench",
+            "group": "Command Line and Files",
+            "icon": "terminal",
             "pages": [
               "docs/cli",
+              "docs/policy-reference",
+              "docs/configuration"
+            ]
+          },
+          {
+            "group": "HTTP API",
+            "icon": "arrow-left-right",
+            "pages": [
+              "docs/api-reference/overview",
+              "docs/api-reference/service-gateway",
+              "docs/api-reference/data-plane",
+              "docs/api-reference/approvals",
+              "docs/api-reference/tokens",
+              "docs/api-reference/admin"
+            ]
+          },
+          {
+            "group": "Code",
+            "icon": "code",
+            "pages": [
               "docs/sdks"
             ]
           }
@@ -170,27 +168,40 @@
     },
     "links": [
       {
-        "header": "Product",
+        "header": "Get started",
         "items": [
-          {
-            "label": "Introduction",
-            "href": "/docs/introduction"
-          },
           {
             "label": "Quickstart",
             "href": "/docs/quickstart"
           },
           {
-            "label": "Running Agents",
+            "label": "Installation",
+            "href": "/docs/installation"
+          },
+          {
+            "label": "How it works",
+            "href": "/docs/how-it-works"
+          },
+          {
+            "label": "Troubleshooting",
+            "href": "/docs/troubleshooting"
+          }
+        ]
+      },
+      {
+        "header": "Guides",
+        "items": [
+          {
+            "label": "Running agents",
             "href": "/docs/agents"
           },
           {
-            "label": "Limits",
-            "href": "/docs/limits"
+            "label": "Policies",
+            "href": "/docs/policies"
           },
           {
-            "label": "Core Concepts",
-            "href": "/docs/concepts"
+            "label": "Approvals",
+            "href": "/docs/approvals"
           },
           {
             "label": "Deployment",
@@ -199,68 +210,89 @@
         ]
       },
       {
-        "header": "Services and Approvals",
+        "header": "Reference",
         "items": [
           {
-            "label": "Services",
-            "href": "/docs/gateway/service-aliases"
-          },
-          {
-            "label": "Action Policies",
-            "href": "/docs/gateway/actions"
-          },
-          {
-            "label": "Approvals",
-            "href": "/docs/gateway/live-approvals"
-          },
-          {
-            "label": "Signed Receipts",
-            "href": "/docs/gateway/receipts"
-          }
-        ]
-      },
-      {
-        "header": "Developers",
-        "items": [
-          {
-            "label": "API Reference",
-            "href": "/docs/api-reference/overview"
-          },
-          {
-            "label": "CLI Reference",
+            "label": "CLI",
             "href": "/docs/cli"
           },
           {
-            "label": "SDKs",
-            "href": "/docs/sdks"
+            "label": "Policy file",
+            "href": "/docs/policy-reference"
           },
           {
-            "label": "Policy Language",
-            "href": "/docs/policy-language"
+            "label": "Settings",
+            "href": "/docs/configuration"
+          },
+          {
+            "label": "HTTP API",
+            "href": "/docs/api-reference/overview"
           }
         ]
       },
       {
-        "header": "Security & Operations",
+        "header": "Keyden",
         "items": [
           {
-            "label": "mTLS & SPIFFE",
-            "href": "/docs/auth/mtls"
-          },
-          {
-            "label": "OIDC & GitHub",
-            "href": "/docs/auth/oidc"
-          },
-          {
-            "label": "Audit & Webhooks",
-            "href": "/docs/audit-webhooks"
+            "label": "Website",
+            "href": "https://keyden.io"
           },
           {
             "label": "GitHub",
             "href": "https://github.com/keyfort/keyden"
+          },
+          {
+            "label": "Security model",
+            "href": "/docs/security-model"
           }
         ]
       }
     ]
-  }
+  },
+  "redirects": [
+    {
+      "source": "/docs/gateway/service-aliases",
+      "destination": "/docs/services"
+    },
+    {
+      "source": "/docs/gateway/actions",
+      "destination": "/docs/policies"
+    },
+    {
+      "source": "/docs/gateway/live-approvals",
+      "destination": "/docs/approvals"
+    },
+    {
+      "source": "/docs/gateway/receipts",
+      "destination": "/docs/receipts"
+    },
+    {
+      "source": "/docs/policy-language",
+      "destination": "/docs/policy-reference"
+    },
+    {
+      "source": "/docs/audit-webhooks",
+      "destination": "/docs/audit"
+    },
+    {
+      "source": "/docs/auth/mtls",
+      "destination": "/docs/workload-identity"
+    },
+    {
+      "source": "/docs/auth/oidc",
+      "destination": "/docs/ci"
+    },
+    {
+      "source": "/docs/connectors",
+      "destination": "/docs/secret-stores"
+    },
+    {
+      "source": "/docs/concepts",
+      "destination": "/docs/how-it-works"
+    },
+    {
+      "source": "/docs/limits",
+      "destination": "/docs/security-model"
+    }
+  ]
 }

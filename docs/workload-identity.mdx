@@ -1,25 +1,24 @@
 ---
-title: "mTLS & SPIFFE Identity"
-sidebarTitle: "mTLS & SPIFFE"
-description: "Authenticate workloads with cryptographic X.509 client certificates (SPIFFE SANs)."
+title: "Client Certificates"
+description: "Identify workloads on a network with mTLS and SPIFFE."
 icon: "badge-check"
 ---
 
 On a network, workloads identify themselves with a client certificate (**mTLS**). You do not need this on your own machine, where [`keyden run`](/docs/agents) handles identity.
 
-## How certificates map to principals
+## Who the caller is
 
 When TLS is enabled (`KEYDEN_TLS_CERT`, `KEYDEN_TLS_KEY`, `KEYDEN_TLS_CLIENT_CA`), a client certificate is checked against `KEYDEN_TLS_CLIENT_CA` whenever one is presented. A call with neither a certificate nor a token is rejected. Health checks, the public keys, and the console's static files need neither. The certificate gives the caller its identity:
 
-1. **SPIFFE URI SAN** *(preferred)*: `spiffe://<trust-domain>/ns/<namespace>/sa/<service-account>`
-   - Sets `principal.id` to the full SPIFFE URI.
-   - Extracts `trust_domain`, `namespace`, and `service_account` into `principal.attributes`.
-   - Sets `principal_type` to `agent` when the service account or path indicates an agent, otherwise `workload`.
-2. **DNS SAN fallback**: used when no SPIFFE URI SAN is present.
+1. **SPIFFE URI** *(preferred)*: `spiffe://<trust-domain>/ns/<namespace>/sa/<service-account>`
+   - The caller's id is the full SPIFFE URI.
+   - Its attributes are `trust_domain`, `namespace`, and `service_account`.
+   - Its type is `agent` when the service account or path indicates an agent, otherwise `workload`.
+2. **DNS name**: used when the certificate has no SPIFFE URI.
 
-See [Policy Language](/docs/policy-language) for matching derived `principal.attributes` (`trust_domain`, `namespace`, `service_account`) in YAML policy rules.
+Rules can match these attributes. See the [policy reference](/docs/policy-reference).
 
-## Bootstrapping a local CA with `keyden ca`
+## Try it with a local CA
 
 For development and tests. In production, use your own CA, cert-manager, or SPIRE.
 

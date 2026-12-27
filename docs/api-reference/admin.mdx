@@ -1,6 +1,5 @@
 ---
-title: "Admin Control Plane"
-sidebarTitle: "Admin API"
+title: "Admin API"
 description: "Policy reload & explain, audit query & verification, services, connectors, kill switch, break-glass, and webhooks."
 icon: "sliders-horizontal"
 ---
@@ -8,7 +7,7 @@ icon: "sliders-horizontal"
 Every `/admin/v1/*` route needs an operator with the right permission. That can be:
 
 - the local operator, on a local install. The CLI and console use this
-- a person with a role from `KEYDEN_ADMIN_RBAC_FILE`, signed in with a certificate or an OIDC token
+- a person with a [role](/docs/operators), signed in with a certificate or an OIDC token
 - `X-Admin-Token`, if `KEYDEN_ADMIN_TOKEN` is set. It is shared, so the audit log cannot say who used it
 
 An agent session can never use these routes.
@@ -22,7 +21,7 @@ An agent session can never use these routes.
 | `POST /admin/v1/services` | Adds a service, optionally with its key and a starter policy. `dry_run` shows what would be written. |
 | `DELETE /admin/v1/services/{name}` | Removes a service. `?delete_secret=true` also deletes its key. |
 | `PUT /admin/v1/services/{name}/secret` | Replaces the key. No route returns it. |
-| `POST /admin/v1/services/reload` | Atomically reloads `KEYDEN_SERVICES_FILE` — add, remove, or re-point service aliases without restarting the broker. Invalid files are rejected and the previous registry stays live. |
+| `POST /admin/v1/services/reload` | Reloads the services file. An invalid file is rejected and the current services stay. |
 | `GET /admin/v1/connectors` | Lists compiled secret backends and health status. |
 
 ## Policy management & dry-run
@@ -33,7 +32,7 @@ An agent session can never use these routes.
 | `GET /admin/v1/policies/files` | Lists policy files with their text. |
 | `PUT`, `DELETE /admin/v1/policies/files/{file}` | Writes or deletes one. A change is checked before it is used. |
 | `POST /admin/v1/policies/lint` | Validates a YAML policy payload without loading it. |
-| `POST /admin/v1/policies/reload` | Atomically reloads and lints `KEYDEN_POLICY_DIR` with zero downtime (fails closed on lint errors). |
+| `POST /admin/v1/policies/reload` | Reloads the policy folder. An invalid policy is rejected and the current one stays. |
 | `POST /admin/v1/explain` | Dry-runs policy evaluation for a synthetic principal + secret + optional `action` (`"METHOD host/path"`), returning a full per-rule decision trace. |
 
 ```bash
