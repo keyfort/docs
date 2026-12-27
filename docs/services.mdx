@@ -87,6 +87,8 @@ services:
   Keep this file outside the policy folder. Every YAML file in there is read as a policy.
 </Warning>
 
+A field that does not exist is refused, so a misspelled name does not go unnoticed. The broker does not start with such a file, and a reload keeps the current services.
+
 ## How the key is sent
 
 <Tabs>

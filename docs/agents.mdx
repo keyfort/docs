@@ -52,5 +52,6 @@ The console, `keyden ui`, does the same in a browser.
 | --- | --- |
 | `PERMISSION_DENIED` | Policy does not allow it. Retrying does not help |
 | `APPROVAL_REQUIRED` | Nobody decided in time. After a person approves, send the same request with the `X-Keyden-Approval-Id` header |
+| `502` or `504` with `details.outcome: "unknown"` | The API may have received the call. Check before repeating a write |
 
 `keyden guide` prints this for an agent to read.

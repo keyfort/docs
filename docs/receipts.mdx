@@ -4,17 +4,27 @@ description: "Prove who did what, which rule allowed it, and who approved it."
 icon: "file-check"
 ---
 
-Every call to a service returns a signed receipt in the `X-Keyden-Receipt` header. Anyone with the broker's public key can check it, without access to the broker.
+A call to a service leaves a signed receipt. Anyone with the broker's public key can check it, without access to the broker.
 
 It says:
 
 - who made the call
 - which service and secret it used, and which rule applied
-- the method, address, and status, and fingerprints of the query and body
+- the method and address, and fingerprints of the query, body, and headers
 - who approved it, and when
-- which entry in the audit log it belongs to
+- whether it was sent, and the status that came back
+- which entries in the audit log it belongs to
 
-It never contains a key, or the content of a request or reply. The reply's content is not covered, only its status.
+It contains fingerprints (SHA-256 hashes), never a key or the content of a request or reply. Someone can still guess a short value, such as an account id, and compare. Give receipts only to people who may know that the request was made.
+
+## Where to find it
+
+| What happened | Where the receipt is |
+| --- | --- |
+| The API answered | The `X-Keyden-Receipt` header |
+| Keyden refused the call, or a quota was used up | `error.details.receipt` |
+| The call got no answer | `error.details.receipt`, with the [outcome](#outcomes) |
+| The call waits for approval | None yet |
 
 ## Verify one
 
@@ -22,108 +32,124 @@ It never contains a key, or the content of a request or reply. The reply's conte
 keyden receipt verify @receipt.jws --audit-log ~/.keyden/state/audit.jsonl
 ```
 
-## Format
+This checks the signature, and that the receipt's own parts add up to its `request_hash`. `--audit-log` also checks the broker's hash-chained log and finds the call in it. It fails if an entry was edited, reordered, or removed. Someone who can write to the log could rebuild all of it, so keep receipts or exported events somewhere else too.
 
-A receipt is a compact JWS, signed with Ed25519. Its header:
+### Does it belong to this request?
 
-```json
-{
-  "alg": "EdDSA",
-  "typ": "keyden-receipt",
-  "kid": "keyden-9a7f3c1e..."
-}
+Pass what you have, and Keyden compares it with the receipt:
+
+```bash
+keyden receipt verify @receipt.jws \
+  --query 'expand=charge' \
+  --body @body.json \
+  --header 'Stripe-Account: acct_1'
 ```
 
-Its payload:
+A part that differs fails the check. Use `--query ""` for a request without a query. The body has to be the same bytes, including spaces.
+
+### Without the broker
+
+Save the broker's public keys once, and use that copy:
+
+```bash
+curl -s https://keyden.internal:8400/.well-known/jwks.json > keyden-jwks.json
+keyden receipt verify @receipt.jws --jwks ./keyden-jwks.json
+```
+
+`--jwks` also takes an address, and `--json` prints the claims.
+
+## Outcomes
+
+| `upstream.outcome` | Meaning |
+| --- | --- |
+| `answered` | The API answered. `upstream.status` is its status |
+| `not_sent` | Nothing reached the API. The call was refused, the key could not be read, or no connection was made |
+| `unknown` | The call may have reached the API, but no answer was seen |
+
+<Warning>
+  After `unknown`, a write may have taken effect. Check with the API before you send it again.
+</Warning>
+
+## Format
+
+A receipt is a compact JWS, signed with Ed25519. Its header has `alg: EdDSA`, `typ: keyden-receipt`, and the `kid` of a key in `/.well-known/jwks.json`. Its payload:
 
 ```json
 {
   "iss": "keyden",
   "aud": "keyden-receipt",
-  "iat": 1766335200,
-  "jti": "01948b12-...",
+  "iat": 1798329600,
+  "jti": "019b5e2f-…",
   "receipt": "keyden-action-v1",
-  "principal": {
-    "id": "agent:support-bot",
-    "type": "Agent"
-  },
+  "principal": { "id": "agent:local", "type": "Agent" },
   "service": "stripe",
-  "secret_ref": "aws-sm/prod/stripe-secret-key",
+  "secret_ref": "keychain/stripe",
   "request": {
     "method": "POST",
     "upstream": "https://api.stripe.com:443/v1/refunds",
+    "action": "POST api.stripe.com/v1/refunds",
     "query_sha256": null,
-    "request_hash": "4a90b3...",
-    "body_sha256": "8f1e2c..."
+    "body_sha256": "d3a65f0b…",
+    "headers": {
+      "content-type": "70f1a50a…",
+      "stripe-account": "47809e46…"
+    },
+    "request_hash": "857690bc…"
   },
   "policy": {
     "decision": "approval",
-    "matched_rule": "approve-refunds",
-    "policy_file": "agents.yaml"
+    "matched_rule": "stripe-writes",
+    "policy_file": "service-stripe"
   },
   "approvals": [
     {
-      "approval_id": "01a2b678-3357-725a-8a4b-aef9185c8806",
-      "approver_ids": ["human:alice", "human:bob"],
+      "approval_id": "019b5e2e-…",
+      "approver_ids": ["operator:local"],
       "decisions": [
-        { "approver_id": "human:alice", "decision": "approved", "at": "2026-12-21T16:00:01Z", "break_glass": false },
-        { "approver_id": "human:bob", "decision": "approved", "at": "2026-12-21T16:00:03Z", "break_glass": false }
+        { "approver_id": "operator:local", "decision": "approved", "at": "2026-12-27T00:00:00Z", "break_glass": false }
       ]
     }
   ],
   "grant_kind": null,
   "audit": {
-    "event_hash": "6b82e1..."
+    "started_hash": "03494afd…",
+    "event_hash": "e87ba7a0…"
   },
-  "upstream": {
-    "status": 200
-  },
-  "latency_ms": 142
+  "upstream": { "outcome": "answered", "status": 200 },
+  "latency_ms": 216
 }
 ```
 
-`request_hash` also covers the headers that an approval covers, such as `Stripe-Account`. The receipt does not list them, so the hash cannot be recomputed from the receipt alone.
+- `request_hash` is what an approval is bound to. It can be recomputed from the other fields of `request`.
+- `headers` has every header that an approval covers. Tracing, caching, and client-identification headers are left out.
+- For an MCP call, `params_sha256` covers the parameters, because the message has a new id on each retry.
+- `audit` has the hashes of the two [audit entries](/docs/audit#calls), from before the call and after it. `started_hash` is `null` for a refused call.
 
-## Offline verification
-
-Anyone with a saved copy of the broker's public keys (`GET /.well-known/jwks.json`) can verify a receipt offline. If signing fails, the call still succeeds and has no receipt. It is in the audit log either way.
-
-<CodeGroup>
-  ```bash Against a local JWKS file (air-gapped)
-  # Save JWKS once during deployment or key rotation
-  curl -s https://keyden.internal:8400/.well-known/jwks.json > keyden-jwks.json
-
-  # Verify a compact JWS string, @file, or stdin (-)
-  keyden receipt verify @receipt.jws --jwks ./keyden-jwks.json
-  ```
-
-  ```bash Against a live broker URL
-  keyden receipt verify "$RECEIPT_JWS" --jwks https://keyden.internal:8400/.well-known/jwks.json --json
-  ```
-
-  ```rust Rust (keyden-core)
-  use keyden_core::token::verify_receipt_with_jwks;
-
-  let claims = verify_receipt_with_jwks(receipt_jws, &jwks_json)?;
-  assert_eq!(claims["policy"]["decision"], "approval");
-  ```
-</CodeGroup>
-
-## Denied requests are also signed
-
-A denied call returns a signed receipt too, in `details.receipt` of the error. It records the decision and `upstream.status: 0`, because nothing was sent.
-
-## Audit-chain cross-check
-
-`--audit-log` also checks the broker's hash-chained log and finds the entry that the receipt names.
-
-```bash
-keyden receipt verify @receipt.jws --jwks ./keyden-jwks.json \
-  --audit-log ~/.keyden/state/audit.jsonl
-```
-
-It fails if an entry was edited, reordered, or removed. Someone who can write to the log could rebuild all of it, so keep receipts or exported events somewhere else too.
+[RFC-0006](https://github.com/keyfort/keyden/blob/v0.1.0/docs/rfc/0006-approvals-and-receipts.md) defines all of it, with [test vectors](https://github.com/keyfort/keyden/blob/v0.1.0/docs/rfc/0006-vectors.json) for a verifier of your own.
 
 ## Verify in your own code
 
-Accept only the `EdDSA` algorithm, the type `keyden-receipt`, the issuer `keyden`, and the audience `keyden-receipt`. A receipt has no expiry. It cannot be used to sign in, because access tokens have a different audience.
+In Rust, `keyden-core` makes every check below:
+
+```rust
+use keyden_core::token::verify_receipt_with_jwks;
+
+let claims = verify_receipt_with_jwks(receipt_jws, &jwks_json)?;
+assert_eq!(claims["policy"]["decision"], "approval");
+```
+
+In another language:
+
+1. Accept only the algorithm `EdDSA` and the type `keyden-receipt`.
+2. Find the key by `kid` in a key set that you trust, and check the signature.
+3. Check that the issuer is `keyden` and the audience `keyden-receipt`. There is no expiry, because a receipt describes the past.
+4. Accept only the format `keyden-action-v1`.
+5. Recompute `request_hash` and compare it.
+
+A receipt cannot be used to sign in, because access tokens have a different audience.
+
+## What it does not prove
+
+- **What the API replied**, beyond the status, or what the API did.
+- **That the broker is honest.** Someone with its signing key can sign anything. Keep that key safe, and [export the audit log](/docs/audit#export).
+- **That no call is missing.** The audit log is where every call is. If signing fails, the reply is passed on without a receipt, and the log gets a `receipt.failed` entry.

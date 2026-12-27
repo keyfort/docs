@@ -7,7 +7,7 @@ icon: "arrow-left-right"
 
 ## `ANY /p/{service}/{*path}`
 
-Routes raw HTTP calls (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) to a service you have added. Returns the **raw upstream status code, headers, and body** directly — no JSON envelope — with an `X-Keyden-Receipt` header attached.
+Routes raw HTTP calls (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) to a service you have added. Returns the **raw upstream status code, headers, and body** without a JSON envelope, and with an `X-Keyden-Receipt` header.
 
 ### Request headers
 
@@ -27,8 +27,10 @@ Routes raw HTTP calls (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS
 ### Response headers
 
 <ResponseField name="X-Keyden-Receipt" type="string">
-  Ed25519 compact JWS (`typ: "keyden-receipt"`, `aud: "keyden-receipt"`) binding principal, policy rule, request hash, approver quorum, audit chain hash, and upstream HTTP status.
+  Ed25519 compact JWS (`typ: "keyden-receipt"`, `aud: "keyden-receipt"`) that says who called, what was sent, which rule and people allowed it, and the status. See [Receipts](/docs/receipts).
 </ResponseField>
+
+When Keyden answers instead of the API, the receipt is in `error.details.receipt`: a refused call, an exceeded quota, or a call that got no answer. For the last one, `error.details.outcome` is `not_sent` or `unknown`. After `unknown`, the call may have taken effect, so do not simply repeat a write.
 
 `ANY /r/{host}/{*path}` is the same, by the API's host name instead of the service's name.
 

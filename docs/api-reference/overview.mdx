@@ -40,7 +40,7 @@ Every non-2xx response returns a uniform JSON body that **never** includes secre
 | `413` | `VALIDATION` | Request body exceeded `1 MiB`. |
 | `429` | `RATE_LIMITED` | Rate limit exceeded; inspect `Retry-After` header. |
 | `503` | `AUDIT_UNAVAILABLE` | The audit log cannot be written, so nothing is allowed. |
-| `502` / `504` | `BACKEND_ERROR` / `UPSTREAM_TIMEOUT` | Secret backend or upstream API error/timeout. |
+| `502` / `504` | `BACKEND_ERROR` / `UPSTREAM_TIMEOUT` | Secret backend or upstream API error/timeout. For a call to a service, `error.details.outcome` says whether it was `not_sent` or is `unknown`. |
 
 ## Conventions
 

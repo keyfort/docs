@@ -139,6 +139,6 @@ keyden policy test ./policies \
   --action "POST api.stripe.com/v1/refunds"
 ```
 
-Test a call that should be refused, too. A misspelled field name is ignored, so a rule can cover more than you meant.
+`lint` refuses a field that does not exist, such as `action` instead of `actions`. It cannot tell that a rule covers more than you meant, so test a call that should be refused, too.
 
 On a server, reload changed files with `keyden policy reload`. If one is invalid, all of the changes are rejected and the running policy stays.

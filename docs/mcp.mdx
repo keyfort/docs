@@ -55,7 +55,8 @@ rules:
 
 - Tool, resource, and prompt lists only show what the caller may use.
 - A session id works only for the caller that opened it.
-- Batches, repeated JSON keys, and headers that disagree with the body are refused.
+- The server has the one address in `upstream`. Other paths below it are refused.
+- Batches, repeated JSON keys, numbers beyond ±(2^53 − 1), and headers that disagree with the body are refused.
 
 ## Pinned tool definitions
 

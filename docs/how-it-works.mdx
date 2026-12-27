@@ -45,4 +45,4 @@ A call is also refused when the policy, the secret store, or the audit log is no
 
 ## Records
 
-Calls and decisions go into an [audit log](/docs/audit), where each entry includes the hash of the one before. Every reply carries a [receipt](/docs/receipts) that names its entry.
+Calls and decisions go into an [audit log](/docs/audit), where each entry includes the hash of the one before. A call is recorded before it is sent, and again when it ends. A signed [receipt](/docs/receipts) says what was sent, who allowed it, and how it ended.
